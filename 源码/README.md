@@ -1,8 +1,9 @@
 > [!NOTE]
-> 本目录是以 **ShizukuPlusPOC 2.1** 为底座改造的「BBK 一键 Root」工程（v3.1）。
-> 与上游的差异：chid 把 gid 归零后**不再传回 Shizuku / Shizuku+**，而是直接用该 root shell
-> 执行私有目录里的 `ksud`（0755）加载 `kernelsu.ko`。
-> 加载前强制校验 `uname -r` 与 KO 的 `vermagic`，防止错配模块引发内核恐慌：
+> 本目录是以 **ShizukuPlusPOC 2.1** 为底座改造的「BBK 一键 Root」工程（v3.2）。
+> 与上游的差异：把 root 交给原版 Shizuku 后，binder 会中断再恢复；应用延迟约 3 秒轮询等待
+> `Shizuku.getUid()==0`，**跳过易超时的 rish / libchid**，直接用 `libterm` 起独立 root shell，
+> 校验 `id` 为 `uid=0 / gid=0` 后加载模块（不再传回 Shizuku / Shizuku+）。
+> 每次加载前复查 `/proc/modules`（已加载则跳过）、`ksud` 可执行权限（0755）与 KO `vermagic`：
 > 内核为 `4.14.193` 时用内置 KO（失败重试最多 3 次后提供手动导入）；其他内核跳过内置 KO，
 > 从 `bbkroot` 仓库的 `kernelsu/` 与 Releases 检索匹配 KO 下载校验后加载，无匹配则直接让用户导入自己的 KO。
 > 应用完整用法见仓库根目录 [README.md](../README.md#一键化工具bbk-一键-root)，成品见 [Releases](https://github.com/mcytd-trumpet/bbkroot/releases)。

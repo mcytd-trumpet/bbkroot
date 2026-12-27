@@ -165,7 +165,7 @@ public class ShotTest {
         ShadowLooper.idleMainLooper(700, TimeUnit.MILLISECONDS);
         shot("06_lkm");
 
-        ShadowLooper.idleMainLooper(5000, TimeUnit.MILLISECONDS);
+        ShadowLooper.idleMainLooper(8000, TimeUnit.MILLISECONDS);
         shot("07_lkm_done");
 
         find("查看结果").performClick();

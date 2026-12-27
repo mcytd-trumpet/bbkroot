@@ -428,15 +428,18 @@ public class TerminalPage extends Page {
                     return;
                 }
                 appendLine("✓ 检测到 Shizuku 已以 uid=0 运行（原版已拿到 root）", Session.KIND_OK);
-                appendLine("→ 执行 libchid.so：把 gid 从 1000 变成 0", Session.KIND_DIM);
-                // 官方 remote shell：rish 自己向服务端要 binder，stdin/stdout 直连服务端的 shell。
-                try {
-                    session = ShizukuBridge.openRish(act, android.os.Process.myPid());
-                } catch (Throwable e2) {
-                    appendLine("rish 起不来（" + e2.getMessage() + "），回退 libterm + libchid",
-                            Session.KIND_DIM);
-                    session = ShizukuBridge.openChid(act, android.os.Process.myPid());
-                }
+                appendLine("→ rish / chid 依赖 binder，交接后易 Request timeout；跳过，直接校验 root 权限",
+                        Session.KIND_DIM);
+                Flow.step = Flow.STEP_CHID;
+                setPill("● root", Ui.OK, 0x14FFB4AB, 0x40FFB4AB);
+                h.postDelayed(new Runnable() {
+                    @Override
+                    public void run() {
+                        hintBar.setVisibility(View.GONE);
+                        act.push(new LkmPage(act), true);
+                    }
+                }, 1500);
+                return;
             }
         } catch (Throwable e) {
             String msg = String.valueOf(e.getMessage());
@@ -816,7 +819,7 @@ public class TerminalPage extends Page {
             }
 
             appendLine("✓ 授权完成：原版 Shizuku 已以 root 运行（uid=0）", Session.KIND_OK);
-            appendLine("→ 终端自动退出，重新打开 Shizuku 终端执行 libchid.so（gid → 0）",
+            appendLine("→ 交接后不再走 rish / chid（binder 易超时），直接校验 root shell 权限并加载",
                     Session.KIND_DIM);
             setPill("● switching", Ui.TEXT_3, 0x14FFFFFF, 0x22FFFFFF);
             h.postDelayed(new Runnable() {

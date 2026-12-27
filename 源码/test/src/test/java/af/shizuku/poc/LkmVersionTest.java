@@ -81,6 +81,26 @@ public class LkmVersionTest {
     }
 
     @Test
+    public void rootShellRequiresUidAndGidZero() {
+        assertTrue(LkmRunner.isRootShell("uid=0(root) gid=0(root) groups=0(root)"));
+        assertTrue(LkmRunner.isRootShell("term: uid=0 gid=0 root\nuid=0(root) gid=0(root)"));
+        assertFalse(LkmRunner.isRootShell("uid=0(root) gid=1000(system) groups=1000(system)"));
+        assertFalse(LkmRunner.isRootShell("uid=2000(shell) gid=2000(shell)"));
+        assertFalse(LkmRunner.isRootShell(""));
+        assertFalse(LkmRunner.isRootShell(null));
+    }
+
+    @Test
+    public void ksudPermissionCheck() {
+        String cmd = LkmRunner.ksudPermCommand("/data/data/af.shizuku.poc/files/ksud");
+        assertTrue(cmd.contains("test -x /data/data/af.shizuku.poc/files/ksud"));
+        assertTrue(LkmRunner.ksudExecutable("-rwxr-xr-x 1 root root 7308096 ksud\nKSUD_EXEC_OK"));
+        assertFalse(LkmRunner.ksudExecutable("-rw-r--r-- 1 root root ksud\nKSUD_NOT_EXEC"));
+        assertEquals("chmod 0755 /data/data/af.shizuku.poc/files/ksud",
+                LkmRunner.chmodKsudCommand("/data/data/af.shizuku.poc/files/ksud"));
+    }
+
+    @Test
     public void repoCommandsAndLoaderCommandsStayIntact() {
         assertEquals("uname -r", LkmRunner.unameCommand());
         assertEquals("cat /proc/modules | grep -i kernelsu", LkmRunner.moduleCheckCommand());

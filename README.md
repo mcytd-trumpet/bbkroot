@@ -337,24 +337,25 @@ cat /proc/modules | grep -i kernelsu
 
 ## 一键化工具（BBK 一键 Root）
 
-仓库 `app/` 是一键化 Android 应用源码，成品 APK 发布在 [Releases](https://github.com/mcytd-trumpet/bbkroot/releases)。它把「上半部分（工程模式 / `cmd_skt` 临时 root）」与「下半部分（KernelSU LKM + Sukisu 授权）」串成**点一次按钮即可完成**的链路。
+仓库 `源码/` 是一键化 Android 应用源码，成品 APK 发布在 [Releases](https://github.com/mcytd-trumpet/bbkroot/releases)。它把「上半部分（工程模式 / `cmd_skt` 临时 root）」与「下半部分（KernelSU LKM + Sukisu 授权）」串成**点一次按钮即可完成**的链路。
 
 | 项 | 值 |
 | :--- | :--- |
 | 应用名 | BBK 一键 Root |
 | 包名 | `af.shizuku.poc`（与 ShizukuPlusPOC 同签名，可直接覆盖安装） |
-| 版本 | 3.1（versionCode 14） |
+| 版本 | 3.2（versionCode 15） |
 | ABI / 最低系统 | arm64-v8a / Android 8.0（minSdk 26，targetSdk 34） |
 | 内置资源 | `assets/kernelsu.ko`（vermagic `4.14.193`）、`assets/ksud`、`assets/rish*`、`libcli64.so`、`libchid.so`、`libterm.so` |
 | 签名 | 固定测试 keystore（仅供测试，非发布签名） |
 
 **一键流程**
 
-1. 上半部分沿用 ShizukuPlusPOC：`cli64 → id (uid=0) → setenforce 0 → 执行 libshizuku.so 交接 → rish + chid（gid → 0）`
-2. **砍掉 chid 之后「传回 Shizuku / Shizuku+」的交接**，直接用这个 `uid=0 / gid=0` 的 root shell 加载模块
-3. `ksud` 释放到应用私有目录 `/data/data/af.shizuku.poc/files/ksud` 并设 `0755`
-4. **加载前版本校验（防内核恐慌）**：先执行 `uname -r`，再在应用侧读取 KO 二进制中的 `vermagic=` 并与之严格比对；不匹配绝不 `insmod`；`/proc/modules` 已有模块则跳过加载
-5. 按内核版本分流：
+1. 上半部分沿用 ShizukuPlusPOC：`cli64 → id (uid=0) → setenforce 0 → 执行 libshizuku.so 把 root 交给原版 Shizuku`
+2. **等待 binder 恢复**：Shizuku 从 system 切到 root 时 binder 会中断并自行恢复；应用延迟约 3 秒后轮询 `Shizuku.getUid()`，确认恢复为 `uid=0` 再继续（通道建立失败也会延迟重试）
+3. **跳过 rish / libchid.so**：交接后 rish 的 `REQUEST_BINDER` 容易 `Request timeout`，改为由 `libterm` 直接起独立 root shell，先执行 `id` 校验 `uid=0 / gid=0`，不是 root 就不加载；也不再传回 Shizuku / Shizuku+
+4. `ksud` 释放到应用私有目录 `/data/data/af.shizuku.poc/files/ksud` 并设 `0755`
+5. **每次加载前复查**：`/proc/modules` 已有 `kernelsu` 则直接跳过 `insmod`；`ksud` 缺 x 位则自动 `chmod 0755`；再执行 `uname -r` 并在应用侧读取 KO 的 `vermagic=` 严格比对，不匹配绝不 `insmod`（防内核恐慌）
+6. 按内核版本分流：
 
    | 设备内核 | 处理 |
    | :--- | :--- |
@@ -368,8 +369,8 @@ cat /proc/modules | grep -i kernelsu
    cat /proc/modules | grep -i kernelsu
    ```
 
-6. 加载成功后探测并拉起 SukiSU / KernelSU 管理器（`com.sukisu.nova.ui` 等），由内核加冕为 manager、授权 Sukisu
-7. 手动导入的 KO 同样先校验 `vermagic`，与设备内核不一致时直接拒绝加载并提示原因
+7. 加载成功后探测并拉起 SukiSU / KernelSU 管理器（`com.sukisu.nova.ui` 等），由内核加冕为 manager、授权 Sukisu
+8. 手动导入的 KO 同样先校验 `vermagic`，与设备内核不一致时直接拒绝加载并提示原因
 
 > [!NOTE]
 > 前置条件：先在 Shizuku / Shizuku+ 中授权 `af.shizuku.poc`，设备上已安装 SukiSU / KernelSU 管理器；仓库检索需要联网（已声明 `INTERNET` 权限）。`kernelsu.ko` 与设备内核强绑定，错配 `insmod` 可能导致内核恐慌，因此应用在任何加载动作前都会校验 `uname -r` 与 KO 的 `vermagic`。会话与模块重启即失效，需重新一键执行。
@@ -379,9 +380,9 @@ cat /proc/modules | grep -i kernelsu
 **本地构建**（无 Gradle / NDK 依赖）：
 
 ```bash
-cd app && ./build.sh
+cd 源码 && ./build.sh
 # 依赖 JDK 17+、Android SDK build-tools 34.0.0、platforms/android-34、clang
-# 产物：app/BBKOneRoot.apk
+# 产物：源码/BBKOneRoot.apk
 ```
 
 ---
@@ -576,7 +577,7 @@ GitHub 的 README 渲染器支持一部分 HTML 标签（`div` `details` `table`
 bbkroot/
 ├── README.md                 # 本文件，全部内容都在这里
 ├── apks/                     # 配套 APK 资源
-├── app/                      # BBK 一键 Root 应用源码（build.sh + 内置 LKM 资源）
+├── 源码/                     # BBK 一键 Root 应用源码（build.sh + 内置 LKM 资源）
 ├── kernelsu/                 # 进阶篇 KernelSU LKM 文件（arm64）
 │   ├── kernelsu.ko           # 内核模块，需匹配设备内核
 │   └── ksud                  # KernelSU 用户态加载器

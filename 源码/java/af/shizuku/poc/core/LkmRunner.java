@@ -170,8 +170,39 @@ public final class LkmRunner {
         return "uname -r";
     }
 
+    public static String idCommand() {
+        return "id";
+    }
+
     public static String moduleCheckCommand() {
         return "cat /proc/modules | grep -i kernelsu";
+    }
+
+    /** 检查 ksud 是否具备可执行权限（0755）。 */
+    public static String ksudPermCommand(String ksudPath) {
+        return "ls -l " + ksudPath + "; test -x " + ksudPath
+                + " && echo KSUD_EXEC_OK || echo KSUD_NOT_EXEC";
+    }
+
+    public static String chmodKsudCommand(String ksudPath) {
+        return "chmod 0755 " + ksudPath;
+    }
+
+    public static boolean ksudExecutable(String out) {
+        return out != null && out.contains("KSUD_EXEC_OK");
+    }
+
+    /** 只认 id 输出里 uid 与 gid 同时为 0，uid=0/gid=1000 不算 root shell。 */
+    public static boolean isRootShell(String idOut) {
+        if (idOut == null) return false;
+        boolean uid0 = false;
+        boolean gid0 = false;
+        for (String line : idOut.split("\n")) {
+            String s = line.trim();
+            if (s.contains("uid=0(") || s.contains("uid=0 ")) uid0 = true;
+            if (s.contains("gid=0(") || s.contains("gid=0 ")) gid0 = true;
+        }
+        return uid0 && gid0;
     }
 
     /** 从 uname -r 输出提取内核 release（首个空白前的 token）。 */
