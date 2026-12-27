@@ -1,3 +1,10 @@
+> [!NOTE]
+> 本目录是以 **ShizukuPlusPOC 2.1** 为底座改造的「BBK 一键 Root」工程（v3.0）。
+> 与上游的差异：chid 把 gid 归零后**不再传回 Shizuku / Shizuku+**，而是直接用该 root shell
+> 执行私有目录里的 `ksud`（0755）加载 `kernelsu.ko`；失败重试最多 3 次，三次失败后提供手动导入 KO。
+> 应用完整用法见仓库根目录 [README.md](../README.md#一键化工具bbk-一键-root)，成品见 [Releases](https://github.com/mcytd-trumpet/bbkroot/releases)。
+> 下文为上游 POC 的原始技术说明，保留供原理参考。
+
 # Shizuku+ cli64 一键提权 POC（Android App）
 
 把 `cli64 → id（uid=0 / gid=1000）→ 自动 setenforce 0 → 把 root 交给原版 Shizuku（执行它自己的 libshizuku.so）→ 终端自动退出并重开 Shizuku 终端 → 检测到 Shizuku uid=0 → libchid.so（gid → 0）→ 弹窗选 Shizuku / Shizuku+ → 执行选中包的 libshizuku.so`
