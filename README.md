@@ -8,17 +8,21 @@
 
 <p>借紫光展锐工程模式拿到一个高权限 shell，用它把 Shizuku 以 root 身份拉起来，再通过 ShizukuPlus 的 SU 桥接，把 <code>uid=0</code> 借给普通 App。重启即失效 —— 所以叫「临时」。</p>
 
+<p>进阶篇进一步借这条 shell 用 <code>ksud</code> 动态 <code>insmod</code> 内核模块，把 <b>KernelSU LKM</b> 也拉起来，从而拿到内核态 root 与模块体系。本仓库已附 <code>kernelsu/</code> 下的 <code>kernelsu.ko</code> 与 <code>ksud</code>。</p>
+
 <p>
 <kbd>Android 8.1+</kbd>&nbsp;
 <kbd>arm64-v8a</kbd>&nbsp;
 <kbd>UNISOC / 紫光展锐</kbd>&nbsp;
-<kbd>ShizukuPlus</kbd>
+<kbd>ShizukuPlus</kbd>&nbsp;
+<kbd>KernelSU LKM</kbd>
 </p>
 
 <p>
 <a href="#三十秒读懂">读懂</a> ·
 <a href="#原理">原理</a> ·
 <a href="#完整步骤">步骤</a> ·
+<a href="#kernelsu-lkm-加载进阶">进阶</a> ·
 <a href="#速查表">命令</a> ·
 <a href="#横向对比">对比</a> ·
 <a href="#风险清单">风险</a> ·
@@ -42,17 +46,17 @@
 | 能撑多久 | 重启即失效，设备回到未 root 状态 |
 | 要解 BL 吗 | 不需要 |
 | 门槛在哪 | 固件里还留着「紫光展锐工程模式」的 `Adb shell`，且 `setprop` 可写 |
-| 谁适合看 | 机器上 KernelSU 的 LKM 跑不起来（non-GKI 内核）、又不想刷机的折腾党 |
+| 谁适合看 | 不想解 BL / 刷 boot，又想在步步高上体验 KernelSU LKM 的折腾党 |
 
 **视频信息**
 
-| 项目 | 内容 |
-| :--- | :--- |
-| 标题 | 步步高临时 root 教程（这回是真的） |
-| 作者 | 抖音 @没有灵感的兔子 |
-| 时长 / 画质 | 1:42 · 922×576 |
-| 发布 | 2026-11-29 11:10 |
-| 解析方式 | 1 fps 抽取 51 帧后逐帧读画面文字，非语音转写 |
+| 项目 | 基础篇（文档主体） | 进阶篇（KernelSU LKM） |
+| :--- | :--- | :--- |
+| 标题 | 步步高临时 root 教程（这回是真的） | ，（BV1tVUfzEEwj） |
+| 作者 | 抖音 @没有灵感的兔子 | B 站 @没有灵感的兔子 |
+| 时长 / 画质 | 1:42 · 922×576 | 1:01 · 480×768 |
+| 发布 | 2026-11-29 11:10 | 2026-12-21 18:31 |
+| 解析方式 | 0.5 fps 抽取 51 帧后逐帧读画面文字，非语音转写 | 按 1–2 s 间隔抽帧逐帧读画面文字与字幕，非语音转写 |
 
 ---
 
@@ -71,6 +75,14 @@
 
 > [!NOTE]
 > 视频在第 4 步之后**停掉了原版 Shizuku，改用 ShizukuPlus**。原因是两者会抢同一个授权通道：原版负责「把服务以 root 跑起来」，Plus 负责「把 su 借出去」，不同时运行。
+
+**进阶篇的链路**在原链路上再接一环，把用户态 `uid=0` 升级成内核态 root：
+
+<p align="center">
+<code>工程模式 / cmd_skt</code> → <code>uid=0 · gid=0</code> → <code>ksud insmod kernelsu.ko allow_shell=1</code> → <code>KernelSU 管理器</code> → <code>Sukisu / 模块</code>
+</p>
+
+`cmd_skt` 直接给出的是 `uid=0(root) gid=1000(system)`，所以视频里先用 `chid` 把 gid 归零，再执行 `insmod`。这一步需要一份**与本设备内核匹配**的 `kernelsu.ko`；本仓库 `kernelsu/` 下附的就是视频作者使用的 arm64 文件，不保证跨机型通用。
 
 ---
 
@@ -255,6 +267,74 @@ whoami
 
 ---
 
+## KernelSU LKM 加载（进阶）
+
+进阶篇（B 站 BV1tVUfzEEwj，61 秒）不再满足于用户态 `uid=0`：它借同一条 `cmd_skt` 高权限 shell，用 `ksud` 把 `kernelsu.ko` 动态加载进内核，让设备获得**内核态 root**。本仓库已将这两个 arm64 文件放在 `kernelsu/` 下。
+
+| 文件 | 类型 | 设备端目标路径 | 作用 |
+| :--- | :--- | :--- | :--- |
+| `kernelsu/ksud` | ELF 64-bit PIE，ARM aarch64 | `/data/local/tmp/ksud` | KernelSU 用户态守护 / 加载器，负责 `insmod` |
+| `kernelsu/kernelsu.ko` | ELF 64-bit relocatable，ARM aarch64 | `/data/local/tmp/kernelsu.ko` | KernelSU 内核模块（LKM） |
+
+> [!IMPORTANT]
+> 内核模块与**具体内核版本、符号表**强绑定。`kernelsu.ko` 只在视频所用机型 / 内核上验证过，换设备请先确认内核匹配；`insmod` 失败时以 `dmesg` 输出为准。
+
+<details>
+<summary><b>A · 准备 root shell</b> &nbsp; 视频 00:00–00:30 &nbsp; 工程模式 → Shizuku+ 一键接管 <code>cmd_skt</code></summary>
+
+<br>
+
+- 前半段与基础篇一致：工程模式 `Adb shell` 填入 `libcli-pie.so` 真实路径与 `setprop persist.sys.cmdservice.enable enable`，出现 `Connected to the server.`。
+- 视频紧接着用 Shizuku+ 的「**一键接管 cmd_skt**」取得高权限交互 shell，`cli64` 中依次可见：
+
+```text
+$ id
+uid=1000(system) gid=1000(system) context=u:r:mg_services:s0
+cmd_skt connected 1/1
+Server response:
+uid=0(root) gid=1000(system) context=u:r:cmd_services:s0
+```
+
+- 此时 **uid 已是 0，但 gid 仍是 1000**。视频随后用 `chid`（`libchid.so`）把 gid 归零，字幕「准备工作做完了，可以加载内核了」。
+
+</details>
+
+<details open>
+<summary><b>B · 加载内核</b> &nbsp; 视频 00:32–00:44 &nbsp; <code>ksud insmod kernelsu.ko allow_shell=1</code></summary>
+
+<br>
+
+把仓库 `kernelsu/` 内的两个文件传到 `/data/local/tmp/`，在已取得 `uid=0 / gid=0` 的终端里执行（命令按画面转录）：
+
+```bash
+dmesg -c >/dev/null 2>&1
+/data/local/tmp/ksud insmod /data/local/tmp/kernelsu.ko allow_shell=1
+echo "EXIT=$?"
+cat /proc/modules | grep -i kernelsu
+```
+
+视频随后又演示了一遍清日志 + `insmod` 的粘贴结果，输出包含两串校验 hash 与 `10173`；画面中无 `EXIT=1` 一类报错，且紧接着进入 KernelSU 管理器验证。
+
+> [!NOTE]
+> `allow_shell=1` 是视频中传入的模块参数，用于放行 shell 侧调用；具体语义以所用 KernelSU 版本为准。加载后 `dmesg` 可见 `kernelsu: loaded ...` 一类日志，`/proc/modules` 中可查到模块。
+
+</details>
+
+<details>
+<summary><b>C · 验收与授权</b> &nbsp; 视频 00:45–01:01 &nbsp; KernelSU 管理器 / Sukisu / LSPosed</summary>
+
+<br>
+
+- 打开 KernelSU 管理器，视频画面显示 **v3.0.0-r1 (35192-7)**、内核 **4.14.193**，以及 Zygisk Next 1.5.3（高先生）；SELinux 为宽容模式。
+- 管理器中为 **Sukisu** 授权，验证 root 请求可用（字幕「可以看到成功授权并启动 Sukisu」）。
+- 结尾切到 LSPosed 相关设置：提示「LSPosed 未安装，请先在 Sukisu 中重启恢复」，即模块体系需再配合 Sukisu / LSPosed 环境才能完整使用。
+
+</details>
+
+**与基础篇的关系**：基础篇只给「用户态 `uid=0`」，本节的 LKM 是可选增强，成功加载后才有内核态 root 与 KernelSU 模块体系；但内核模块同样**不写 boot / 不刷分区**，重启后需要重新 `insmod`。
+
+---
+
 ## 速查表
 
 按出现顺序整理。属性值在画面里被键盘挡住一部分，已按可见片段还原。
@@ -268,6 +348,10 @@ whoami
 | `./su` | 终端 · 文件夹 `123` | 切到 `uid=0 / gid=0`，即「借来的 root」 |
 | `whoami` | 终端 | 输出 `root` 即验证通过 |
 | `/data/local/tmp/su` | Shizuku+ → 设置 → 启动 | 「自定义 su 命令」，SU 桥接的出口 |
+| `chid`（`libchid.so`） | 进阶篇 · cmd_skt 接管后 | 把 `gid=1000(system)` 归零，补齐完整 root |
+| `dmesg -c >/dev/null 2>&1` | 进阶篇 · 加载前 | 清空内核日志，便于事后看 `insmod` 报错 |
+| `/data/local/tmp/ksud insmod /data/local/tmp/kernelsu.ko allow_shell=1` | 进阶篇 · 终端 | 动态加载 KernelSU 内核模块 |
+| `cat /proc/modules \| grep -i kernelsu` | 进阶篇 · 加载后 | 确认模块已挂载 |
 
 **最小心跳路径**（照抄前先把两处路径换成自己的）：
 
@@ -285,22 +369,28 @@ whoami          # 期望输出 root
 
 # 3. ShizukuPlus → 设置 → 启动 → 自定义 su 命令
 /data/local/tmp/su
+
+# 4. 进阶：把 kernelsu/ 下两个文件推到 /data/local/tmp/ 后
+dmesg -c >/dev/null 2>&1
+/data/local/tmp/ksud insmod /data/local/tmp/kernelsu.ko allow_shell=1
+echo "EXIT=$?"
+cat /proc/modules | grep -i kernelsu
 ```
 
 ---
 
 ## 横向对比
 
-同样是「拿到 root」，三者的实现层级完全不同。看懂这张表，就知道它为什么只能叫「临时」。
+同样是「拿到 root」，三者的实现层级完全不同。进阶篇把 KernelSU LKM 从「需要刷 boot」变成了「借 shell 动态 `insmod`」，因此这里按**动态加载**口径对比。
 
-| 维度 | 本方案（工程模式 + Shizuku） | KernelSU（LKM） | Magisk |
+| 维度 | 本方案（工程模式 + Shizuku） | KernelSU（LKM · 进阶篇动态加载） | Magisk |
 | :--- | :--- | :--- | :--- |
-| 持久性 | ⚠️ 重启即失效 | ✅ 持久，直到刷回原厂 | ✅ 持久 |
-| 改动分区 | ✅ 不改 | ⚠️ 改 boot / init_boot 的 ramdisk | ⚠️ 改 boot |
-| 变砖风险 | ✅ 低（不写盘） | ⚠️ 需处理 AVB，失误进不去系统 | ⚠️ 同上 |
-| 前提条件 | 工程模式可用、cmdservice 未被裁 | GKI 内核，否则需源码集成并能刷机 | 能解 BL、能刷 boot |
+| 持久性 | ⚠️ 重启即失效 | ⚠️ 动态加载重启即失效；若源码内置 / 刷入则持久 | ✅ 持久 |
+| 改动分区 | ✅ 不改 | ✅ 动态 `insmod` 不改；刷入方式需改 boot / init_boot | ⚠️ 改 boot |
+| 变砖风险 | ✅ 低（不写盘） | ✅ 动态加载低；刷入方式需处理 AVB | ⚠️ 同上 |
+| 前提条件 | 工程模式可用、cmdservice 未被裁 | 已拿到 `uid=0 / gid=0` shell，且 `kernelsu.ko` 与本设备内核匹配 | 能解 BL、能刷 boot |
 | root 真实层级 | ⚠️ 用户态 `uid=0`（借壳） | ✅ 内核态 | ✅ 内核态 |
-| 模块体系 | ❌ 无 | ✅ 有 | ✅ 有 + Zygisk |
+| 模块体系 | ❌ 无 | ✅ 有（KernelSU 管理器 + Sukisu 等配套） | ✅ 有 + Zygisk |
 | 被检测难度 | ⚠️ 较易（su 路径、SELinux 状态） | 可配合隐藏 | 可配合隐藏 |
 
 ---
@@ -326,8 +416,9 @@ whoami          # 期望输出 root
 
 | 为什么这条路反而更现实 | 说明 |
 | :--- | :--- |
-| KernelSU 的 LKM 模式只面向 GKI 内核 | 4.14 属于 non-GKI，只能把 KernelSU 编进内核源码后重刷，门槛高一个数量级 |
+| 常规 KernelSU 安装门槛高 | 官方 LKM 主要面向 GKI；4.14 这类 non-GKI 通常要编进内核源码后重刷，或解 BL 刷 boot |
 | 本方案不碰内核、不碰 boot | 走「平台调试口 + 用户态 su」，与内核版本无关，只与固件是否留着工程模式有关 |
+| 进阶篇用 `ksud insmod` 绕开了刷机 | 视频在 4.14.193 内核上用 `allow_shell=1` 直接加载了匹配的 `kernelsu.ko`，重启失效、随时可退回基础篇 |
 | 与 Shizuku 权限委托路线天然对齐 | 视频第 4、5 步就是「把服务以 root 跑起来，再借给普通 App」的完整链路 |
 
 ### 动手前先验证三件事
@@ -412,11 +503,12 @@ whoami          # 期望输出 root
 
 ## 关于这份文档
 
-- **素材来源**：抖音视频《步步高临时 root 教程（这回是真的）》，作者 @没有灵感的兔子。
-- **解析方法**：下载原片后每 2 秒抽 1 帧（共 51 帧），逐帧读画面内的 UI 文字与字幕，再按时间轴重组。
+- **素材来源**：基础篇取自抖音视频《步步高临时 root 教程（这回是真的）》，作者 @没有灵感的兔子；进阶篇取自 B 站同名作者视频《，》（BV1tVUfzEEwj，2026-12-21）。
+- **解析方法**：基础篇每 2 秒抽 1 帧（共 51 帧），进阶篇按 1–2 s 间隔抽帧，逐帧读画面内的 UI 文字与字幕，再按时间轴重组。
 - **未做的事**：**没有在实机上验证**。命令与路径均来自画面转录，未见到的部分不做补全。
 - **图片**：`assets/` 下 10 张关键帧均为原片截图，版权归原作者，仅作技术记录；时间码即抽帧位置，可能与实际播放有 ±2 s 偏差。
-- **仓库形态**：纯 Markdown + 截图，**没有 HTML / CSS / JS**，GitHub 直接渲染，无需构建与部署。
+- **随附文件**：`kernelsu/` 下的 `kernelsu.ko` 与 `ksud` 为进阶篇作者所用 arm64 文件，来自用户提供的资源包；不保证跨机型 / 跨内核通用。
+- **仓库形态**：纯 Markdown + 截图 + 二进制资源，**没有 HTML / CSS / JS**，GitHub 直接渲染，无需构建与部署。
 
 <details>
 <summary><b>为什么不用网页？</b></summary>
@@ -432,6 +524,10 @@ GitHub 的 README 渲染器支持一部分 HTML 标签（`div` `details` `table`
 ```text
 bbkroot/
 ├── README.md                 # 本文件，全部内容都在这里
+├── apks/                     # 配套 APK 资源
+├── kernelsu/                 # 进阶篇 KernelSU LKM 文件（arm64）
+│   ├── kernelsu.ko           # 内核模块，需匹配设备内核
+│   └── ksud                  # KernelSU 用户态加载器
 └── assets/
     ├── cover.jpg             # 视频封面
     ├── step-01-home.jpg      # 00:00 起点
@@ -456,7 +552,7 @@ bbkroot/
 
 <br>
 
-<sub>解析自抖音视频 · 仅供学习交流 · 请勿用于商业用途</sub>
+<sub>解析自抖音 / B 站视频 · 仅供学习交流 · 请勿用于商业用途</sub>
 <br>
 <sub>如果这份记录帮你少走了几步弯路，点个 ⭐ 就好</sub>
 <br>
