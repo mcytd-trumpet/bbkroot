@@ -1,5 +1,6 @@
 > [!NOTE]
-> 本目录是以 **ShizukuPlusPOC 2.1** 为底座改造的「BBK 一键 Root」工程（v3.3）。
+> 本目录是以 **ShizukuPlusPOC 2.1** 为底座改造的「BBK 一键 Root」工程（v3.4）。
+> 内置实机操作演示 `res/raw/demo.mp4`（480×768、187 KB，已剪掉开头等待），首页按钮可应用内播放。
 > 与上游的差异：把 root 交给原版 Shizuku 后，binder 会中断再恢复；应用延迟约 3 秒轮询等待
 > `Shizuku.getUid()==0`，**跳过易超时的 rish / libchid**，直接用 `libterm` 起独立 root shell，
 > 校验 `id` 为 `uid=0 / gid=0` 后加载模块（不再传回 Shizuku / Shizuku+）。

@@ -72,6 +72,19 @@ public class HomePage extends Page {
                 11f, Ui.TEXT_3);
         note.setGravity(Gravity.CENTER);
         col.addView(note);
+
+        TextView demoVideo = Ui.button(act, "▶ 观看工程模式演示（480P）", false, 46);
+        LinearLayout.LayoutParams dvlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(act, 46));
+        dvlp.topMargin = Ui.dp(act, 12);
+        demoVideo.setLayoutParams(dvlp);
+        demoVideo.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                act.push(new DemoVideoPage(act), true);
+            }
+        });
+        col.addView(demoVideo);
     }
 
     private View appbar() {

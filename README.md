@@ -343,10 +343,26 @@ cat /proc/modules | grep -i kernelsu
 | :--- | :--- |
 | 应用名 | BBK 一键 Root |
 | 包名 | `af.shizuku.poc`（与 ShizukuPlusPOC 同签名，可直接覆盖安装） |
-| 版本 | 3.3（versionCode 16） |
+| 版本 | 3.4（versionCode 17） |
 | ABI / 最低系统 | arm64-v8a / Android 8.0（minSdk 26，targetSdk 34） |
-| 内置资源 | `assets/kernelsu.ko`（vermagic `4.14.193`）、`assets/ksud`、`assets/rish*`、`libcli64.so`、`libchid.so`、`libterm.so` |
+| 内置资源 | `assets/kernelsu.ko`（vermagic `4.14.193`）、`assets/ksud`、`res/raw/demo.mp4`（480P 实机演示，187 KB）、`assets/rish*`、`libcli64.so`、`libchid.so`、`libterm.so` |
 | 签名 | 固定测试 keystore（仅供测试，非发布签名） |
+
+**前置：工程模式 Adb shell（手动两行，只做一次）**
+
+打开「紫光展锐工程模式 → Adb shell」，在两个输入框里分别填入：
+
+```text
+/data/data/af.shizuku.poc/files/cli64
+setprop persist.sys.cmdservice.enable enable
+```
+
+两个「开始」**同时点**，直到结果区出现 `Connected to the server.` 即成功。
+
+> [!IMPORTANT]
+> 第一行必须是本应用私有目录里的 `cli64` 真实路径（应用安装后会自动释放并 `chmod 0755`、放开目录 o+x）。
+> **`/data/local/tmp` 下不可用**：权限不够，即使手动 `chmod 755` 也无效。
+> 应用首页「▶ 观看工程模式演示（480P）」内置了这段实机操作录像，可直接对照。
 
 **一键流程**
 

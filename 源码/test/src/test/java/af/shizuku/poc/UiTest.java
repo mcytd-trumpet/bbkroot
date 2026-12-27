@@ -294,6 +294,13 @@ public class UiTest {
         assertTrue("新终端应执行 chid 并落权", hasText("chid: uid=0, gid=0"));
     }
 
+    @Test
+    public void demoVideoEntryIsAvailable() {
+        assertTrue("首页应有演示视频入口", hasText("观看工程模式演示"));
+        assertEquals("android.resource://" + act.getPackageName() + "/" + R.raw.demo,
+                af.shizuku.poc.ui.DemoVideoPage.videoUri(act).toString());
+    }
+
     private void flowStepToTerminal() {
         TextView cta = text("开始提权");
         assertNotNull(cta);
