@@ -335,6 +335,49 @@ cat /proc/modules | grep -i kernelsu
 
 ---
 
+## 一键化工具（BBK 一键 Root）
+
+仓库 `app/` 是一键化 Android 应用源码，成品 APK 发布在 [Releases](https://github.com/mcytd-trumpet/bbkroot/releases)。它把「上半部分（工程模式 / `cmd_skt` 临时 root）」与「下半部分（KernelSU LKM + Sukisu 授权）」串成**点一次按钮即可完成**的链路。
+
+| 项 | 值 |
+| :--- | :--- |
+| 应用名 | BBK 一键 Root |
+| 包名 | `af.shizuku.poc`（与 ShizukuPlusPOC 同签名，可直接覆盖安装） |
+| 版本 | 3.0（versionCode 13） |
+| ABI / 最低系统 | arm64-v8a / Android 8.0（minSdk 26，targetSdk 34） |
+| 内置资源 | `assets/kernelsu.ko`、`assets/ksud`、`assets/rish*`、`libcli64.so`、`libchid.so`、`libterm.so` |
+| 签名 | 固定测试 keystore（仅供测试，非发布签名） |
+
+**一键流程**
+
+1. 上半部分沿用 ShizukuPlusPOC：`cli64 → id (uid=0) → setenforce 0 → 执行 libshizuku.so 交接 → rish + chid（gid → 0）`
+2. **砍掉 chid 之后「传回 Shizuku / Shizuku+」的交接**，直接用这个 `uid=0 / gid=0` 的 root shell 加载模块
+3. `ksud` 释放到应用私有目录 `/data/data/af.shizuku.poc/files/ksud` 并设 `0755`；内置 `kernelsu.ko` 推到 `/data/local/tmp/kernelsu.ko`
+4. 按以下四行执行，失败最多重试 **3 次**，每次失败自动带出 `dmesg`：
+
+   ```bash
+   dmesg -c >/dev/null 2>&1
+   /data/data/af.shizuku.poc/files/ksud insmod /data/local/tmp/kernelsu.ko allow_shell=1
+   echo "EXIT=$?"
+   cat /proc/modules | grep -i kernelsu
+   ```
+
+5. 连续 3 次失败后提供「**手动导入 KO 文件**」按钮，可选取与本机内核匹配的 `.ko` 替换默认模块并重新加载
+6. 加载成功后探测并拉起 SukiSU / KernelSU 管理器（`com.sukisu.nova.ui` 等），由内核加冕为 manager、授权 Sukisu
+
+> [!NOTE]
+> 前置条件：先在 Shizuku / Shizuku+ 中授权 `af.shizuku.poc`，设备上已安装 SukiSU / KernelSU 管理器；`kernelsu.ko` 与设备内核强绑定，不匹配时 `insmod` 会失败并打印 `dmesg`。会话与模块重启即失效，需重新一键执行。
+
+**本地构建**（无 Gradle / NDK 依赖）：
+
+```bash
+cd app && ./build.sh
+# 依赖 JDK 17+、Android SDK build-tools 34.0.0、platforms/android-34、clang
+# 产物：app/BBKOneRoot.apk
+```
+
+---
+
 ## 速查表
 
 按出现顺序整理。属性值在画面里被键盘挡住一部分，已按可见片段还原。
@@ -525,6 +568,7 @@ GitHub 的 README 渲染器支持一部分 HTML 标签（`div` `details` `table`
 bbkroot/
 ├── README.md                 # 本文件，全部内容都在这里
 ├── apks/                     # 配套 APK 资源
+├── app/                      # BBK 一键 Root 应用源码（build.sh + 内置 LKM 资源）
 ├── kernelsu/                 # 进阶篇 KernelSU LKM 文件（arm64）
 │   ├── kernelsu.ko           # 内核模块，需匹配设备内核
 │   └── ksud                  # KernelSU 用户态加载器

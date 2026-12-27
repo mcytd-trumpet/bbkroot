@@ -1,0 +1,37 @@
+plugins { id 'java' }
+
+def SDK = System.getenv('ANDROID_SDK_ROOT') ?: '/opt/android-sdk'
+
+repositories {
+    maven { url 'https://maven.aliyun.com/repository/public' }
+    maven { url 'https://maven.aliyun.com/repository/google' }
+    maven { url 'https://mirrors.tencent.com/nexus/repository/maven-public/' }
+}
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
+}
+
+sourceSets {
+    main { java { srcDirs = ['../java', '../build/gen'] } }
+    test { java { srcDirs = ['src/test/java'] } }
+}
+
+dependencies {
+    compileOnly files("$SDK/platforms/android-34/android.jar")
+    compileOnly files("$rootDir/../libs/shizuku-api.jar")
+    testImplementation files("$rootDir/../libs/shizuku-api.jar")
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.robolectric:robolectric:4.12.2'
+    testImplementation fileTree(dir: 'libs', include: ['*.jar'])
+    testImplementation files("$SDK/platforms/android-34/android.jar")
+}
+
+test {
+    useJUnit()
+    systemProperty 'robolectric.resourcesMode', 'legacy'
+    systemProperty 'robolectric.dependency.repo.url', 'https://maven.aliyun.com/repository/public'
+    systemProperty 'poc.shotDir', "${projectDir}/build/shots"
+    testLogging { events 'passed', 'failed', 'skipped'; showStandardStreams = true }
+}

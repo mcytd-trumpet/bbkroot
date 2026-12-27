@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="af.shizuku.poc"
+    android:versionCode="13"
+    android:versionName="3.0">
+
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34" />
+
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+
+    <!-- 三个名字是 Shizuku 各分支沿用的客户端权限名：
+         Plus / Plus-legacy / 原版。服务端按 requestedPermissions 枚举客户端，
+         少写一个就可能收不到 binder。 -->
+    <uses-permission android:name="af.shizuku.plus.permission.API_V23" />
+    <uses-permission android:name="af.shizuku.manager.permission.API_V23" />
+    <uses-permission android:name="moe.shizuku.manager.permission.API_V23" />
+
+    <!-- Android 11+ 包可见性：需要看到 Shizuku+ / Shizuku 才能判断装没装。 -->
+    <queries>
+        <package android:name="af.shizuku.plus.api" />
+        <package android:name="moe.shizuku.privileged.api" />
+        <package android:name="rikka.sui" />
+        <package android:name="com.sukisu.nova.ui" />
+        <package android:name="com.sukisu.ultra" />
+        <package android:name="com.sukisu.nova" />
+        <package android:name="com.rikka.manager" />
+    </queries>
+
+    <application
+        android:label="@string/app_name"
+        android:icon="@mipmap/ic_launcher"
+        android:theme="@style/AppTheme"
+        android:allowBackup="false"
+        android:extractNativeLibs="true"
+        android:hardwareAccelerated="true"
+        android:supportsRtl="false">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- Shizuku 的 binder 入口：authority 必须是 <包名>.shizuku -->
+        <provider
+            android:name=".PocShizukuProvider"
+            android:authorities="af.shizuku.poc.shizuku"
+            android:exported="true"
+            android:multiprocess="false" />
+    </application>
+</manifest>
