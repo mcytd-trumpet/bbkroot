@@ -29,8 +29,10 @@ import af.shizuku.poc.core.ShizukuBridge;
  * <ol>
  *   <li>shell 权限是否为 uid=0 / gid=0；</li>
  *   <li>/proc/modules 是否已加载 kernelsu（已加载则跳过 insmod）；</li>
- *   <li>私有目录里的 ksud 是否具备可执行权限（0755，不足则 chmod 修复）。</li>
+ *   <li>pm path 确认应用包名，私有目录里的 ksud 是否可执行（0755，不足则 chmod 修复）、
+ *       kernelsu.ko 是否可读。</li>
  * </ol>
+ * ksud 与 kernelsu.ko 均直接位于 /data/data/&lt;pkg&gt;/files，不复制到 /data/local/tmp。
  * 再校验 uname -r 与 KO 的 vermagic，防止错配模块导致内核恐慌：
  * <ul>
  *   <li>内核 == 4.14.193：用内置 KO，失败最多重试 3 次后提供手动导入；</li>
@@ -91,7 +93,8 @@ public class LkmPage extends Page {
         titleRow.setPadding(Ui.dp(act, 20), Ui.dp(act, 6), Ui.dp(act, 20), Ui.dp(act, 10));
         LinearLayout tc = Ui.col(act);
         tc.addView(Ui.text(act, "KernelSU LKM · 校验后加载", 19f, Ui.TEXT, true));
-        TextView sub = Ui.mono(act, "ksud insmod " + LkmRunner.TMP_KO + " allow_shell=1", 10f, Ui.TEXT_3);
+        TextView sub = Ui.mono(act, "ksud insmod " + LkmRunner.KO_PATH + " allow_shell=1",
+                10f, Ui.TEXT_3);
         sub.setPadding(0, Ui.dp(act, 3), 0, 0);
         tc.addView(sub);
         titleRow.addView(tc, new LinearLayout.LayoutParams(0,
@@ -178,25 +181,32 @@ public class LkmPage extends Page {
     // ---------- 演示回放 ----------
 
     private void runDemo() {
-        String ksud = "/data/data/af.shizuku.poc/files/ksud";
+        String ksud = LkmRunner.KSUD_PATH;
+        String ko = LkmRunner.KO_PATH;
         String[] lines = {
                 "$ id",
                 "uid=0(root) gid=0(root) groups=0(root)",
                 "✓ root shell 权限已确认：uid=0 gid=0",
                 "$ cat /proc/modules | grep -i kernelsu",
                 "✓ 尚未加载，继续",
+                "$ " + LkmRunner.pmPathCommand(),
+                "package:/data/app/~~demo==/af.shizuku.poc-xxx==/base.apk",
+                "✓ pm 已确认应用包名，直接使用 /data/data/af.shizuku.poc/files",
                 "$ ls -l " + ksud + "; test -x " + ksud + " && echo KSUD_EXEC_OK",
                 "-rwxr-xr-x 1 root root 7308096 ksud",
                 "KSUD_EXEC_OK",
                 "✓ ksud 权限正常：0755 可执行",
+                "$ ls -l " + ko + "; test -r " + ko + " && echo KO_READ_OK",
+                "-rw-r--r-- 1 root root 6119744 kernelsu.ko",
+                "KO_READ_OK",
+                "✓ kernelsu.ko 可读，无需复制到 /data/local/tmp",
                 "$ uname -r",
                 "4.14.193",
                 "✓ 匹配内置 KO 目标版本 4.14.193",
                 "✓ vermagic 校验通过：4.14.193",
-                "$ cp -f <files>/kernelsu.ko /data/local/tmp/kernelsu.ko",
                 "— 内置 KO · 第 1/3 次尝试 —",
                 "$ dmesg -c >/dev/null 2>&1",
-                "$ " + ksud + " insmod /data/local/tmp/kernelsu.ko allow_shell=1",
+                "$ " + ksud + " insmod " + ko + " allow_shell=1",
                 "kernelsu.ko loaded successfully!",
                 "$ echo \"EXIT=$?\"",
                 "EXIT=0",
@@ -213,6 +223,7 @@ public class LkmPage extends Page {
             final String s = lines[i];
             final int kind = s.startsWith("✓") || s.startsWith("EXIT=0")
                     || s.startsWith("kernelsu ") || s.equals("KSUD_EXEC_OK")
+                    || s.equals("KO_READ_OK")
                     ? Session.KIND_OK
                     : (s.startsWith("$") ? Session.KIND_ECHO : Session.KIND_DIM);
             h.postDelayed(new Runnable() {
@@ -320,7 +331,7 @@ public class LkmPage extends Page {
         }
     }
 
-    /** 每次加载前的预检：已加载则跳过、ksud 权限不足则修复；返回 false 表示应停止后续加载。 */
+    /** 每次加载前的预检：已加载则跳过、pm 路径与文件权限复查；返回 false 表示应停止后续加载。 */
     private boolean preflight() {
         Channel.Result pre = Channel.exec(LkmRunner.moduleCheckCommand(), 6000);
         if (LkmRunner.loaded(pre.out)) {
@@ -329,6 +340,14 @@ public class LkmPage extends Page {
             lineAsync("✓ KernelSU LKM 已加载，跳过 insmod", Session.KIND_OK);
             launchManager();
             return false;
+        }
+        String pm = LkmRunner.pmPathCommand();
+        lineAsync("$ " + pm, Session.KIND_ECHO);
+        Channel.Result pmr = Channel.exec(pm, 6000);
+        dumpAsync(pmr.out, Session.KIND_DIM);
+        if (!LkmRunner.pkgVisible(pmr.out)) {
+            lineAsync("· pm 未返回 " + LkmRunner.PKG + "，仍按私有目录 "
+                    + LkmRunner.PRIVATE_DIR + " 执行", Session.KIND_DIM);
         }
         String permCmd = LkmRunner.ksudPermCommand(ksudPath);
         lineAsync("$ " + permCmd, Session.KIND_ECHO);
@@ -348,6 +367,15 @@ public class LkmPage extends Page {
         } else {
             lineAsync("✓ ksud 权限正常：0755 可执行", Session.KIND_OK);
         }
+        String koPerm = LkmRunner.koPermCommand(LkmRunner.koPath(filesDir));
+        lineAsync("$ " + koPerm, Session.KIND_ECHO);
+        Channel.Result kor = Channel.exec(koPerm, 6000);
+        dumpAsync(kor.out, Session.KIND_DIM);
+        if (!LkmRunner.koReadable(kor.out)) {
+            fail("私有目录里的 " + LkmRunner.KO_PATH + " 不可读，无法加载", false);
+            return false;
+        }
+        lineAsync("✓ kernelsu.ko 可读：直接执行私有目录路径，无需复制", Session.KIND_OK);
         return true;
     }
 
@@ -430,17 +458,9 @@ public class LkmPage extends Page {
             if (!preflight()) return;
             lineAsync("— " + label + " · 第 " + attempt + "/" + LkmRunner.MAX_ATTEMPTS + " 次尝试 —",
                     Session.KIND_DIM);
-            String push = LkmRunner.pushKoCommand(filesDir);
-            lineAsync("$ " + push, Session.KIND_ECHO);
-            Channel.Result pr = Channel.exec(push, 25000);
-            dumpAsync(pr.out, Session.KIND_DIM);
-            if (!pr.alive) {
-                fail("root shell 在推送 KO 阶段断开", false);
-                return;
-            }
 
             StringBuilder verify = new StringBuilder();
-            String[] cmds = LkmRunner.attemptCommands(ksudPath);
+            String[] cmds = LkmRunner.attemptCommands(ksudPath, LkmRunner.koPath(filesDir));
             for (String cmd : cmds) {
                 lineAsync("$ " + cmd, Session.KIND_ECHO);
                 Channel.Result r = Channel.exec(cmd, 20000);
@@ -482,7 +502,7 @@ public class LkmPage extends Page {
         if (manager.isEmpty()) {
             lineAsync("! 未检测到 SukiSU / KernelSU 管理器，请先安装后重新一键执行", Session.KIND_ERR);
             lineAsync("内核已加载，安装管理器后内核会自动加冕 manager。", Session.KIND_DIM);
-            finish(true, "", LkmRunner.TMP_KO);
+            finish(true, "", LkmRunner.KO_PATH);
             return;
         }
         String launch = LkmRunner.launchCommand(manager);
@@ -491,7 +511,7 @@ public class LkmPage extends Page {
         dumpAsync(l.out, Session.KIND_DIM);
         lineAsync("✓ 已拉起 " + manager + "，内核将加冕其为 manager 并授权 Sukisu",
                 Session.KIND_OK);
-        finish(true, manager, LkmRunner.TMP_KO);
+        finish(true, manager, LkmRunner.KO_PATH);
     }
 
     /** 加载失败或无匹配仓库 KO 时提供手动导入 KO 文件。 */

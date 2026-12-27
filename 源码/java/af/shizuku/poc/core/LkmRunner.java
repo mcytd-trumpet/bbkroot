@@ -18,7 +18,8 @@ import java.util.List;
 
 /**
  * 一键链路的下半部分：在已取得 uid=0 / gid=0 的 root shell 中，
- * 用应用私有目录（/data/data/<pkg>/，0755）里的 ksud 加载 kernelsu.ko。
+ * 用 pm path 确认应用包名后，直接执行应用私有目录（/data/data/<pkg>/files/）
+ * 里的 ksud 与 kernelsu.ko，不复制到 /data/local/tmp。
  *
  * <p>安全约束：内核模块与内核版本强绑定，错配 insmod 可能触发内核恐慌。
  * 因此加载前必须先比对 uname -r 与 KO 的 vermagic；不匹配绝不执行 insmod。
@@ -27,9 +28,12 @@ import java.util.List;
  */
 public final class LkmRunner {
 
+    public static final String PKG = "af.shizuku.poc";
     public static final String KO = "kernelsu.ko";
     public static final String KSUD = "ksud";
-    public static final String TMP_KO = "/data/local/tmp/kernelsu.ko";
+    public static final String PRIVATE_DIR = "/data/data/" + PKG + "/files";
+    public static final String KSUD_PATH = PRIVATE_DIR + "/" + KSUD;
+    public static final String KO_PATH = PRIVATE_DIR + "/" + KO;
     public static final int MAX_ATTEMPTS = 3;
 
     /** 内置 kernelsu.ko 对应的目标内核版本（vermagic=4.14.193 ...）。 */
@@ -400,20 +404,43 @@ public final class LkmRunner {
 
     // ---------- 加载命令 ----------
 
+    /** 直接用 /data/data/<pkg>/files 路径，不额外复制。 */
     public static String ksudPath(String filesDir) {
-        return filesDir + "/" + KSUD;
+        return KSUD_PATH;
     }
 
-    /** 将当前选定的 KO 推送到 /data/local/tmp/kernelsu.ko。 */
-    public static String pushKoCommand(String filesDir) {
-        return "cp -f " + filesDir + "/" + KO + " " + TMP_KO;
+    public static String koPath(String filesDir) {
+        return KO_PATH;
     }
 
-    /** 用户给的四行加载命令；ksud 在应用私有目录（0755），KO 在 /data/local/tmp。 */
+    /** 用 pm path 确认本应用包名已安装，路径即 /data/data/<pkg>/files。 */
+    public static String pmPathCommand() {
+        return "pm path " + PKG;
+    }
+
+    public static boolean pkgVisible(String pmOut) {
+        return pmOut != null && pmOut.contains("package:") && pmOut.contains(PKG);
+    }
+
+    /** 检查私有目录里的 kernelsu.ko 是否可读。 */
+    public static String koPermCommand(String koPath) {
+        return "ls -l " + koPath + "; test -r " + koPath
+                + " && echo KO_READ_OK || echo KO_NOT_READ";
+    }
+
+    public static boolean koReadable(String out) {
+        return out != null && out.contains("KO_READ_OK");
+    }
+
+    /** 用户给的四行加载命令；ksud 与 KO 均直接位于应用私有目录，不复制到 /data/local/tmp。 */
     public static String[] attemptCommands(String ksudPath) {
+        return attemptCommands(ksudPath, KO_PATH);
+    }
+
+    public static String[] attemptCommands(String ksudPath, String koPath) {
         return new String[]{
                 "dmesg -c >/dev/null 2>&1",
-                ksudPath + " insmod " + TMP_KO + " allow_shell=1",
+                ksudPath + " insmod " + koPath + " allow_shell=1",
                 "echo \"EXIT=$?\"",
                 "cat /proc/modules | grep -i kernelsu"
         };

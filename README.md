@@ -343,7 +343,7 @@ cat /proc/modules | grep -i kernelsu
 | :--- | :--- |
 | 应用名 | BBK 一键 Root |
 | 包名 | `af.shizuku.poc`（与 ShizukuPlusPOC 同签名，可直接覆盖安装） |
-| 版本 | 3.2（versionCode 15） |
+| 版本 | 3.3（versionCode 16） |
 | ABI / 最低系统 | arm64-v8a / Android 8.0（minSdk 26，targetSdk 34） |
 | 内置资源 | `assets/kernelsu.ko`（vermagic `4.14.193`）、`assets/ksud`、`assets/rish*`、`libcli64.so`、`libchid.so`、`libterm.so` |
 | 签名 | 固定测试 keystore（仅供测试，非发布签名） |
@@ -353,18 +353,18 @@ cat /proc/modules | grep -i kernelsu
 1. 上半部分沿用 ShizukuPlusPOC：`cli64 → id (uid=0) → setenforce 0 → 执行 libshizuku.so 把 root 交给原版 Shizuku`
 2. **等待 binder 恢复**：Shizuku 从 system 切到 root 时 binder 会中断并自行恢复；应用延迟约 3 秒后轮询 `Shizuku.getUid()`，确认恢复为 `uid=0` 再继续（通道建立失败也会延迟重试）
 3. **跳过 rish / libchid.so**：交接后 rish 的 `REQUEST_BINDER` 容易 `Request timeout`，改为由 `libterm` 直接起独立 root shell，先执行 `id` 校验 `uid=0 / gid=0`，不是 root 就不加载；也不再传回 Shizuku / Shizuku+
-4. `ksud` 释放到应用私有目录 `/data/data/af.shizuku.poc/files/ksud` 并设 `0755`
-5. **每次加载前复查**：`/proc/modules` 已有 `kernelsu` 则直接跳过 `insmod`；`ksud` 缺 x 位则自动 `chmod 0755`；再执行 `uname -r` 并在应用侧读取 KO 的 `vermagic=` 严格比对，不匹配绝不 `insmod`（防内核恐慌）
+4. `ksud` 与 `kernelsu.ko` 释放到应用私有目录 `/data/data/af.shizuku.poc/files/`，`ksud` 设 `0755`；**不再复制到 `/data/local/tmp`**，用 `pm path af.shizuku.poc` 确认包名后直接执行私有目录里的路径
+5. **每次加载前复查**：`/proc/modules` 已有 `kernelsu` 则直接跳过 `insmod`；`pm path` 确认包名；`ksud` 缺 x 位则自动 `chmod 0755`、KO 须可读；再执行 `uname -r` 并在应用侧读取 KO 的 `vermagic=` 严格比对，不匹配绝不 `insmod`（防内核恐慌）
 6. 按内核版本分流：
 
    | 设备内核 | 处理 |
    | :--- | :--- |
-   | `4.14.193`（与内置 KO 匹配） | 推送内置 `kernelsu.ko` 到 `/data/local/tmp/kernelsu.ko`，执行下方四行命令，失败最多重试 **3 次**，每次带出 `dmesg`；3 次仍失败后提供「**手动导入 KO 文件**」 |
+   | `4.14.193`（与内置 KO 匹配） | 直接使用私有目录里的 `kernelsu.ko`，执行下方四行命令，失败最多重试 **3 次**，每次带出 `dmesg`；3 次仍失败后提供「**手动导入 KO 文件**」 |
    | 其他版本 | **跳过内置 KO**，通过 GitHub API 检索本仓库 `kernelsu/` 目录与最近 Releases 中的 `.ko`，按文件名/vermagic 下载匹配模块并尝试加载（同样最多 3 次）；仓库无匹配时**不执行任何 `insmod`**，直接让用户导入自己的 KO |
 
    ```bash
    dmesg -c >/dev/null 2>&1
-   /data/data/af.shizuku.poc/files/ksud insmod /data/local/tmp/kernelsu.ko allow_shell=1
+   /data/data/af.shizuku.poc/files/ksud insmod /data/data/af.shizuku.poc/files/kernelsu.ko allow_shell=1
    echo "EXIT=$?"
    cat /proc/modules | grep -i kernelsu
    ```
