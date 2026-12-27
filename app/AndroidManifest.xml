@@ -1,12 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="af.shizuku.poc"
-    android:versionCode="13"
-    android:versionName="3.0">
+    android:versionCode="14"
+    android:versionName="3.1">
 
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34" />
 
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+
+    <!-- 非 4.14.193 内核时，从 bbkroot 仓库检索并下载匹配的内核模块。 -->
+    <uses-permission android:name="android.permission.INTERNET" />
 
     <!-- 三个名字是 Shizuku 各分支沿用的客户端权限名：
          Plus / Plus-legacy / 原版。服务端按 requestedPermissions 枚举客户端，

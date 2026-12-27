@@ -343,17 +343,23 @@ cat /proc/modules | grep -i kernelsu
 | :--- | :--- |
 | 应用名 | BBK 一键 Root |
 | 包名 | `af.shizuku.poc`（与 ShizukuPlusPOC 同签名，可直接覆盖安装） |
-| 版本 | 3.0（versionCode 13） |
+| 版本 | 3.1（versionCode 14） |
 | ABI / 最低系统 | arm64-v8a / Android 8.0（minSdk 26，targetSdk 34） |
-| 内置资源 | `assets/kernelsu.ko`、`assets/ksud`、`assets/rish*`、`libcli64.so`、`libchid.so`、`libterm.so` |
+| 内置资源 | `assets/kernelsu.ko`（vermagic `4.14.193`）、`assets/ksud`、`assets/rish*`、`libcli64.so`、`libchid.so`、`libterm.so` |
 | 签名 | 固定测试 keystore（仅供测试，非发布签名） |
 
 **一键流程**
 
 1. 上半部分沿用 ShizukuPlusPOC：`cli64 → id (uid=0) → setenforce 0 → 执行 libshizuku.so 交接 → rish + chid（gid → 0）`
 2. **砍掉 chid 之后「传回 Shizuku / Shizuku+」的交接**，直接用这个 `uid=0 / gid=0` 的 root shell 加载模块
-3. `ksud` 释放到应用私有目录 `/data/data/af.shizuku.poc/files/ksud` 并设 `0755`；内置 `kernelsu.ko` 推到 `/data/local/tmp/kernelsu.ko`
-4. 按以下四行执行，失败最多重试 **3 次**，每次失败自动带出 `dmesg`：
+3. `ksud` 释放到应用私有目录 `/data/data/af.shizuku.poc/files/ksud` 并设 `0755`
+4. **加载前版本校验（防内核恐慌）**：先执行 `uname -r`，再在应用侧读取 KO 二进制中的 `vermagic=` 并与之严格比对；不匹配绝不 `insmod`；`/proc/modules` 已有模块则跳过加载
+5. 按内核版本分流：
+
+   | 设备内核 | 处理 |
+   | :--- | :--- |
+   | `4.14.193`（与内置 KO 匹配） | 推送内置 `kernelsu.ko` 到 `/data/local/tmp/kernelsu.ko`，执行下方四行命令，失败最多重试 **3 次**，每次带出 `dmesg`；3 次仍失败后提供「**手动导入 KO 文件**」 |
+   | 其他版本 | **跳过内置 KO**，通过 GitHub API 检索本仓库 `kernelsu/` 目录与最近 Releases 中的 `.ko`，按文件名/vermagic 下载匹配模块并尝试加载（同样最多 3 次）；仓库无匹配时**不执行任何 `insmod`**，直接让用户导入自己的 KO |
 
    ```bash
    dmesg -c >/dev/null 2>&1
@@ -362,11 +368,13 @@ cat /proc/modules | grep -i kernelsu
    cat /proc/modules | grep -i kernelsu
    ```
 
-5. 连续 3 次失败后提供「**手动导入 KO 文件**」按钮，可选取与本机内核匹配的 `.ko` 替换默认模块并重新加载
 6. 加载成功后探测并拉起 SukiSU / KernelSU 管理器（`com.sukisu.nova.ui` 等），由内核加冕为 manager、授权 Sukisu
+7. 手动导入的 KO 同样先校验 `vermagic`，与设备内核不一致时直接拒绝加载并提示原因
 
 > [!NOTE]
-> 前置条件：先在 Shizuku / Shizuku+ 中授权 `af.shizuku.poc`，设备上已安装 SukiSU / KernelSU 管理器；`kernelsu.ko` 与设备内核强绑定，不匹配时 `insmod` 会失败并打印 `dmesg`。会话与模块重启即失效，需重新一键执行。
+> 前置条件：先在 Shizuku / Shizuku+ 中授权 `af.shizuku.poc`，设备上已安装 SukiSU / KernelSU 管理器；仓库检索需要联网（已声明 `INTERNET` 权限）。`kernelsu.ko` 与设备内核强绑定，错配 `insmod` 可能导致内核恐慌，因此应用在任何加载动作前都会校验 `uname -r` 与 KO 的 `vermagic`。会话与模块重启即失效，需重新一键执行。
+
+**给其他内核适配**：把匹配内核版本的 `kernelsu.ko` 按 `kernelsu-<uname -r>.ko` 命名上传到本仓库 `kernelsu/` 目录（或作为 Release 资产），应用即可自动检索、下载并校验加载。
 
 **本地构建**（无 Gradle / NDK 依赖）：
 

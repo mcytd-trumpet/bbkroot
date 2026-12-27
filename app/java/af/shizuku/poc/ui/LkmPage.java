@@ -2,6 +2,8 @@ package af.shizuku.poc.ui;
 
 import android.content.Intent;
 import android.net.Uri;
+
+import java.io.IOException;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.Gravity;
@@ -21,7 +23,13 @@ import af.shizuku.poc.core.Session;
 /**
  * 一键链路的下半部分：不传回 Shizuku / Shizuku+，
  * 直接用 uid=0 / gid=0 的 root shell 执行 ksud insmod 加载内核模块。
- * 失败最多重试 3 次，三次仍失败提供手动导入 KO 文件。
+ *
+ * <p>加载前先核对 uname -r 与 KO 的 vermagic，防止错配模块导致内核恐慌：
+ * <ul>
+ *   <li>内核 == 4.14.193：用内置 KO，失败最多重试 3 次后提供手动导入；</li>
+ *   <li>内核 != 4.14.193：跳过内置 KO，去 bbkroot 仓库检索匹配版本的 KO 并下载校验，
+ *       命中则尝试加载；无匹配则直接让用户导入自己的 KO。</li>
+ * </ul>
  */
 public class LkmPage extends Page {
 
@@ -34,12 +42,14 @@ public class LkmPage extends Page {
     private boolean finished;
     private String filesDir = "";
     private String ksudPath = "";
+    private String kernel = "";
+    private byte[] manualKo;
 
     public LkmPage(MainActivity a) {
         super(a);
         build();
         if (Flow.demo) runDemo();
-        else runReal();
+        else runReal(true);
     }
 
     private void build() {
@@ -73,7 +83,7 @@ public class LkmPage extends Page {
         LinearLayout titleRow = Ui.row(act);
         titleRow.setPadding(Ui.dp(act, 20), Ui.dp(act, 6), Ui.dp(act, 20), Ui.dp(act, 10));
         LinearLayout tc = Ui.col(act);
-        tc.addView(Ui.text(act, "KernelSU LKM · 一键加载", 19f, Ui.TEXT, true));
+        tc.addView(Ui.text(act, "KernelSU LKM · 版本校验后加载", 19f, Ui.TEXT, true));
         TextView sub = Ui.mono(act, "ksud insmod " + LkmRunner.TMP_KO + " allow_shell=1", 10f, Ui.TEXT_3);
         sub.setPadding(0, Ui.dp(act, 3), 0, 0);
         tc.addView(sub);
@@ -163,6 +173,10 @@ public class LkmPage extends Page {
     private void runDemo() {
         String ksud = "/data/data/af.shizuku.poc/files/ksud";
         String[] lines = {
+                "$ uname -r",
+                "4.14.193",
+                "✓ 匹配内置 KO 目标版本 4.14.193",
+                "✓ vermagic 校验通过：4.14.193",
                 "$ cp -f <files>/kernelsu.ko /data/local/tmp/kernelsu.ko",
                 "— 第 1/3 次尝试 —",
                 "$ dmesg -c >/dev/null 2>&1",
@@ -190,7 +204,7 @@ public class LkmPage extends Page {
                     line(s, kind);
                 }
             }, t);
-            t += 260;
+            t += 220;
         }
         h.postDelayed(new Runnable() {
             @Override
@@ -202,9 +216,10 @@ public class LkmPage extends Page {
 
     // ---------- 真机执行 ----------
 
-    private void runReal() {
-        line("$ " + LkmRunner.attemptCommands("<files>/ksud")[1], Session.KIND_ECHO);
-        line("通道：" + Channel.name() + " · 最多重试 " + LkmRunner.MAX_ATTEMPTS + " 次", Session.KIND_DIM);
+    private void runReal(final boolean resetKo) {
+        line("$ " + LkmRunner.unameCommand(), Session.KIND_ECHO);
+        line("通道：" + Channel.name() + " · 内置 KO 目标 " + LkmRunner.EXPECTED_KERNEL
+                + " · 最多重试 " + LkmRunner.MAX_ATTEMPTS + " 次", Session.KIND_DIM);
 
         new Thread(new Runnable() {
             @Override
@@ -219,6 +234,10 @@ public class LkmPage extends Page {
                 }
                 try {
                     filesDir = LkmRunner.stage(act);
+                    if (resetKo) {
+                        LkmRunner.restoreBundledKo(act);
+                        manualKo = null;
+                    }
                     ksudPath = LkmRunner.ksudPath(filesDir);
                 } catch (Throwable e) {
                     fail("释放内置资源失败：" + e.getMessage(), false);
@@ -226,46 +245,126 @@ public class LkmPage extends Page {
                 }
                 lineAsync("✓ ksud 已就位：" + ksudPath + " (0755)", Session.KIND_OK);
 
-                for (int attempt = 1; attempt <= LkmRunner.MAX_ATTEMPTS; attempt++) {
-                    lineAsync("— 第 " + attempt + "/" + LkmRunner.MAX_ATTEMPTS + " 次尝试 —",
-                            Session.KIND_DIM);
-                    String push = LkmRunner.pushKoCommand(filesDir);
-                    lineAsync("$ " + push, Session.KIND_ECHO);
-                    Channel.Result pr = Channel.exec(push, 25000);
-                    dumpAsync(pr.out, Session.KIND_DIM);
-                    if (!pr.alive) {
-                        fail("root shell 在推送 KO 阶段断开", false);
-                        return;
-                    }
+                Channel.Result ur = Channel.exec(LkmRunner.unameCommand(), 8000);
+                dumpAsync(ur.out, Session.KIND_OK);
+                kernel = LkmRunner.kernelVersion(ur.out);
+                if (!ur.alive || kernel.isEmpty()) {
+                    fail("无法读取设备内核版本，已阻止加载以避免内核恐慌，请手动导入 KO 文件", true);
+                    return;
+                }
+                lineAsync("✓ 设备内核：" + kernel, Session.KIND_OK);
 
-                    StringBuilder verify = new StringBuilder();
-                    String[] cmds = LkmRunner.attemptCommands(ksudPath);
-                    for (String cmd : cmds) {
-                        lineAsync("$ " + cmd, Session.KIND_ECHO);
-                        Channel.Result r = Channel.exec(cmd, 20000);
-                        dumpAsync(r.out, cmd.startsWith("echo ") ? Session.KIND_OK : Session.KIND_DIM);
-                        if (cmd.startsWith("cat /proc/modules")) verify.append(r.out);
-                        if (!r.alive) {
-                            fail("root shell 在加载阶段断开", false);
-                            return;
-                        }
-                    }
-                    if (LkmRunner.loaded(verify.toString())) {
-                        lineAsync("✓ KernelSU LKM 已加载，内核态 root 就绪", Session.KIND_OK);
-                        Channel.Result dm = Channel.exec(LkmRunner.dmesgCommand(), 8000);
-                        dumpAsync(dm.out, Session.KIND_DIM);
-                        launchManager();
-                        return;
-                    }
-                    lineAsync("✗ 本次加载失败", Session.KIND_ERR);
-                    Channel.Result dm = Channel.exec(LkmRunner.dmesgCommand(), 8000);
-                    dumpAsync(dm.out, Session.KIND_DIM);
+                // 已加载则不再重复 insmod
+                Channel.Result pre = Channel.exec(LkmRunner.moduleCheckCommand(), 6000);
+                if (LkmRunner.loaded(pre.out)) {
+                    lineAsync("✓ " + LkmRunner.moduleCheckCommand(), Session.KIND_ECHO);
+                    dumpAsync(pre.out, Session.KIND_OK);
+                    lineAsync("✓ KernelSU LKM 已加载，跳过 insmod", Session.KIND_OK);
+                    launchManager();
+                    return;
                 }
 
-                fail("连续 " + LkmRunner.MAX_ATTEMPTS + " 次加载失败：内置 KO 可能与本设备内核不匹配，请手动导入 KO 文件",
-                        true);
+                // 手动导入的 KO 优先，仍强制校验 vermagic
+                if (manualKo != null) {
+                    if (!LkmRunner.koMatches(kernel, manualKo)) {
+                        fail("已阻止加载：手动 KO 的 vermagic 为 "
+                                + LkmRunner.vermagicKernel(manualKo) + "，与设备内核 "
+                                + kernel + " 不一致，请重新导入匹配的 KO", true);
+                        return;
+                    }
+                    lineAsync("✓ 手动 KO 的 vermagic 校验通过：" + kernel, Session.KIND_OK);
+                    tryLoad("手动导入 KO");
+                    return;
+                }
+
+                if (LkmRunner.EXPECTED_KERNEL.equals(kernel)) {
+                    lineAsync("✓ 内核匹配内置 KO 目标版本 " + LkmRunner.EXPECTED_KERNEL, Session.KIND_OK);
+                    byte[] bundled;
+                    try {
+                        bundled = LkmRunner.readKo(act);
+                    } catch (Throwable e) {
+                        fail("读取内置 KO 失败：" + e.getMessage(), true);
+                        return;
+                    }
+                    if (!LkmRunner.koMatches(kernel, bundled)) {
+                        fail("已阻止加载：内置 KO 的 vermagic 为 "
+                                + LkmRunner.vermagicKernel(bundled) + "，与设备内核 "
+                                + kernel + " 不一致，请手动导入匹配的 KO", true);
+                        return;
+                    }
+                    lineAsync("✓ vermagic 校验通过：" + kernel, Session.KIND_OK);
+                    tryLoad("内置 KO");
+                    return;
+                }
+
+                // 非 4.14.193：绝不尝试内置 KO
+                lineAsync("! 内核不是 " + LkmRunner.EXPECTED_KERNEL
+                        + "，跳过内置 KO 以避免不兼容模块导致内核恐慌", Session.KIND_ERR);
+                lineAsync("→ 检索 bbkroot 仓库中匹配 " + kernel + " 的内核模块…", Session.KIND_DIM);
+                LkmRunner.KoCandidate cand;
+                try {
+                    cand = LkmRunner.findInRepo(kernel);
+                } catch (Throwable e) {
+                    fail("仓库检索失败：" + e.getMessage() + "，请手动导入你自己的 KO 文件", true);
+                    return;
+                }
+                if (cand == null) {
+                    fail("bbkroot 仓库中未找到匹配 " + kernel + " 的内核模块，请手动导入你自己的 KO 文件",
+                            true);
+                    return;
+                }
+                lineAsync("✓ 仓库命中：" + cand.name + "（vermagic=" + kernel + "）", Session.KIND_OK);
+                try {
+                    LkmRunner.saveKo(act, cand.data);
+                } catch (Throwable e) {
+                    fail("保存仓库 KO 失败：" + e.getMessage(), true);
+                    return;
+                }
+                tryLoad("仓库 KO " + cand.name);
             }
         }).start();
+    }
+
+    /** 用已通过 vermagic 校验的 KO 执行四行加载命令，最多重试 3 次。 */
+    private void tryLoad(String label) {
+        for (int attempt = 1; attempt <= LkmRunner.MAX_ATTEMPTS; attempt++) {
+            lineAsync("— " + label + " · 第 " + attempt + "/" + LkmRunner.MAX_ATTEMPTS + " 次尝试 —",
+                    Session.KIND_DIM);
+            String push = LkmRunner.pushKoCommand(filesDir);
+            lineAsync("$ " + push, Session.KIND_ECHO);
+            Channel.Result pr = Channel.exec(push, 25000);
+            dumpAsync(pr.out, Session.KIND_DIM);
+            if (!pr.alive) {
+                fail("root shell 在推送 KO 阶段断开", false);
+                return;
+            }
+
+            StringBuilder verify = new StringBuilder();
+            String[] cmds = LkmRunner.attemptCommands(ksudPath);
+            for (String cmd : cmds) {
+                lineAsync("$ " + cmd, Session.KIND_ECHO);
+                Channel.Result r = Channel.exec(cmd, 20000);
+                dumpAsync(r.out, cmd.startsWith("echo ") ? Session.KIND_OK : Session.KIND_DIM);
+                if (cmd.startsWith("cat /proc/modules")) verify.append(r.out);
+                if (!r.alive) {
+                    fail("root shell 在加载阶段断开", false);
+                    return;
+                }
+            }
+            if (LkmRunner.loaded(verify.toString())) {
+                lineAsync("✓ KernelSU LKM 已加载，内核态 root 就绪", Session.KIND_OK);
+                Channel.Result dm = Channel.exec(LkmRunner.dmesgCommand(), 8000);
+                dumpAsync(dm.out, Session.KIND_DIM);
+                launchManager();
+                return;
+            }
+            lineAsync("✗ 本次加载失败", Session.KIND_ERR);
+            Channel.Result dm = Channel.exec(LkmRunner.dmesgCommand(), 8000);
+            dumpAsync(dm.out, Session.KIND_DIM);
+        }
+
+        fail("连续 " + LkmRunner.MAX_ATTEMPTS + " 次加载失败（" + label
+                + "）：请手动导入匹配 " + kernel + " 的 KO 文件", true);
     }
 
     private void launchManager() {
@@ -295,7 +394,7 @@ public class LkmPage extends Page {
         finish(true, manager, LkmRunner.TMP_KO);
     }
 
-    /** 三次失败后提供手动导入 KO 文件。 */
+    /** 加载失败或无匹配仓库 KO 时提供手动导入 KO 文件。 */
     private void fail(final String reason, final boolean manualKo) {
         h.post(new Runnable() {
             @Override
@@ -319,7 +418,7 @@ public class LkmPage extends Page {
                             cta.setText("执行中…");
                             cta.setAlpha(0.5f);
                             cta.setEnabled(false);
-                            runReal();
+                            runReal(false);
                         }
                     }
                 });
@@ -346,9 +445,37 @@ public class LkmPage extends Page {
             @Override
             public void run() {
                 try {
-                    LkmRunner.saveManualKo(act, act.getContentResolver().openInputStream(uri));
-                    lineAsync("✓ 已导入手动选择的 kernelsu.ko", Session.KIND_OK);
-                    runReal();
+                    java.io.InputStream in = act.getContentResolver().openInputStream(uri);
+                    if (in == null) throw new IOException("无法打开所选文件");
+                    byte[] data;
+                    try {
+                        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+                        byte[] buf = new byte[16384];
+                        int n;
+                        while ((n = in.read(buf)) > 0) {
+                            if (out.size() + n > 30 * 1024 * 1024) throw new IOException("文件超出 30MB 上限");
+                            out.write(buf, 0, n);
+                        }
+                        data = out.toByteArray();
+                    } finally {
+                        in.close();
+                    }
+                    if (kernel.isEmpty()) {
+                        Channel.Result ur = Channel.exec(LkmRunner.unameCommand(), 8000);
+                        kernel = LkmRunner.kernelVersion(ur.out);
+                    }
+                    String ver = LkmRunner.vermagicKernel(data);
+                    lineAsync("KO vermagic=" + (ver.isEmpty() ? "未识别" : ver)
+                            + " · 设备内核=" + kernel, Session.KIND_DIM);
+                    if (!LkmRunner.koMatches(kernel, data)) {
+                        fail("已阻止加载：KO 的 vermagic 与设备内核 " + kernel
+                                + " 不一致，可能导致内核恐慌，请重新选择匹配的 KO", true);
+                        return;
+                    }
+                    LkmRunner.saveKo(act, data);
+                    manualKo = data;
+                    lineAsync("✓ 已导入手动选择的 kernelsu.ko，vermagic 校验通过", Session.KIND_OK);
+                    runReal(false);
                 } catch (Throwable e) {
                     fail("导入 KO 失败：" + e.getMessage(), true);
                 }
