@@ -1,5 +1,5 @@
 > [!NOTE]
-> 本目录是以 **ShizukuPlusPOC 2.1** 为底座改造的「BBK 一键 Root」工程（v4.1）。
+> 本目录是以 **ShizukuPlusPOC 2.1** 为底座改造的「BBK 一键 Root」工程（v4.2）。
 > v4.0 起包名为 `com.hpplay.happycast`，新增**白名单直连 + Shizuku 回退**双通道：
 > 在 EEBBK 固件上利用 `BPackageService.isWhiteThirdApp` 白名单后门拿到 signature 权限，
 > 由应用进程直接执行私有目录的 `cli64` 连 `cmd_skt` 获取 `uid=0`，**不再需要 Shizuku 授权**；
@@ -40,7 +40,7 @@ adb install BBKOneRoot.apk
 | 最低系统 | Android 8.0（minSdk 26） |
 | targetSdk | 34 |
 | 内置 | `assets/kernelsu.ko`（4.14.193）、`assets/ksud`、`res/raw/demo.mp4`（187 KB） |
-| 版本 | 4.1（versionCode 22） |
+| 版本 | 4.2（versionCode 23） |
 | 签名 | 固定测试 keystore `.signing/poc.keystore`（仅供测试） |
 
 ## v4.0 白名单直连（新增）
@@ -54,7 +54,7 @@ EEBBK 固件 `BPackageService.isWhiteThirdApp(pkg)` 只比对包名 `com.hpplay.
 - `core/CliChannel.java`：`active()` 为真时走 `LocalSession` 并标记 `local`，否则走原 Shizuku `openCli`
 - `core/Channel.java` / `ui/TerminalPage.java` / `ui/LkmPage.java`：白名单激活时跳过 Shizuku 连接与授权检查、跳过 binder 等待，`id` 校验只要求 `uid=0`（`cmd_skt` 通道 gid 可能为 1000）
 - 其他设备自动回退原 Shizuku 链路，两套通道并存
-- **v4.1 实测修正**：EEBBK 固件仅开「所有文件访问权限」无法写 `/sdcard/Download/result`，必须授予 `READ/WRITE_EXTERNAL_STORAGE`。manifest 增加 `GRANT_RUNTIME_PERMISSIONS`（白名单放行），`Whitelist.ensureStorage` 用 `pm grant` 自授权并弹系统授权框兜底；白名单直连改用 `nativeLibraryDir/libcli64.so`（私有目录副本受 W^X 限制，执行报 `error=13`）
+- **v4.1/4.2 实测修正**：EEBBK 固件仅开「所有文件访问权限」无法写 `/sdcard/Download/result`，必须授予 `READ/WRITE_EXTERNAL_STORAGE`。manifest 增加 `GRANT_RUNTIME_PERMISSIONS`（白名单放行）；**v4.2 启动即弹系统存储授权框**，后台 `sh -c pm grant` 自授权兜底；首页状态卡与终端开局显示 `READ/WRITE_EXTERNAL_STORAGE` 实时状态，未授予可点击申请；白名单直连改用 `nativeLibraryDir/libcli64.so`（私有目录副本受 W^X 限制，执行报 `error=13`）。`socket creation failed: Permission denied` 会单独提示属 SELinux/`cmd_skt` 问题而非存储权限
 - **cmd_skt 一次性**：每次开机只能连一次，重启后 `persist.sys.cmdservice.enable=disable`，需重做工程模式两行；连接被看门狗掐断后重连无效，必须先重启设备
 
 ## 之前为什么报 `create RET_FILE failed: Permission denied`

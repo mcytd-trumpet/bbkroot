@@ -473,12 +473,21 @@ public class TerminalPage extends Page {
                     Session.KIND_ECHO);
             appendLine("包名 " + act.getPackageName() + " · " + Whitelist.describe(act),
                     Session.KIND_DIM);
-            if (!Whitelist.ensureStorage(act)) {
-                appendLine("! 未授予存储权限：本固件只给「所有文件访问权限」无效，"
-                        + "必须授予 READ/WRITE_EXTERNAL_STORAGE，否则 /sdcard/Download/result 写不进去",
-                        Session.KIND_DIM);
-                appendLine("→ 请在系统设置里授予本应用「存储 / 文件和媒体」权限后重试",
-                        Session.KIND_DIM);
+            boolean storageOk = Whitelist.hasStorage(act);
+            appendLine("存储权限 " + Whitelist.storageSummary(act),
+                    storageOk ? Session.KIND_DIM : Session.KIND_ERR);
+            if (!storageOk) {
+                storageOk = Whitelist.ensureStorage(act);
+                if (storageOk) {
+                    appendLine("✓ 已通过白名单 GRANT_RUNTIME_PERMISSIONS 授予存储权限", Session.KIND_OK);
+                } else {
+                    appendLine("! 未授予存储权限：本固件只给「所有文件访问权限」无效，"
+                            + "必须授予 READ/WRITE_EXTERNAL_STORAGE，否则 /sdcard/Download/result 写不进去",
+                            Session.KIND_DIM);
+                    appendLine("→ 请在弹出的系统授权框点「允许」，或到系统设置里授予本应用「存储 / 文件和媒体」权限后重试",
+                            Session.KIND_DIM);
+                    act.requestStoragePermission();
+                }
             }
             appendLine("等待 cli64 connect(cmd_skt)…", Session.KIND_DIM);
             session.start(listener());
@@ -588,6 +597,13 @@ public class TerminalPage extends Page {
                     for (String s : reason.split("\n")) {
                         if (!s.trim().isEmpty()) appendLine(s.trim(), Session.KIND_ERR);
                     }
+                }
+                if (Whitelist.active(act) && reason != null && reason.contains("Permission denied")) {
+                    appendLine("注意：这不是存储权限问题（存储已单独校验）。"
+                            + "EACCES 出现在创建/连接 cmd_skt 上，通常是 SELinux 拒绝 untrusted_app 连 cmd_skt，"
+                            + "或 cmd_skt 尚未就绪。", Session.KIND_DIM);
+                    appendLine("→ 可在工程模式 shell 执行 dmesg | grep -i avc 查看拒绝记录；"
+                            + "并确认 persist.sys.cmdservice.enable=enable 后重启重走两行。", Session.KIND_DIM);
                 }
                 if (Whitelist.active(act) && reason != null
                         && (reason.contains("立即退出") || reason.contains("启动失败")

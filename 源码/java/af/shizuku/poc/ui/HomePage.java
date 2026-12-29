@@ -233,6 +233,35 @@ public class HomePage extends Page {
                 : (wl ? Whitelist.describe(act) : ShizukuBridge.describe()), 10f, Ui.TEXT_3));
         card.addView(r2);
 
+        if (wl && !Flow.demo) {
+            View divS = Ui.divider(act);
+            LinearLayout.LayoutParams dlpS = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, Ui.dp(act, 0.6f)));
+            dlpS.topMargin = Ui.dp(act, 10);
+            dlpS.bottomMargin = Ui.dp(act, 10);
+            card.addView(divS, dlpS);
+
+            final boolean storageOk = Whitelist.hasStorage(act);
+            LinearLayout rS = Ui.row(act);
+            rS.addView(Ui.dot(act, storageOk ? Ui.OK : Ui.WARN));
+            TextView st = Ui.text(act, "存储权限", 12f, Ui.TEXT, true);
+            st.setPadding(Ui.dp(act, 9), 0, 0, 0);
+            rS.addView(st);
+            rS.addView(Ui.flex(act));
+            rS.addView(Ui.mono(act, storageOk ? "READ/WRITE 已授予" : "未授予 · 点此申请",
+                    10f, storageOk ? Ui.TEXT_3 : Ui.PRIMARY));
+            if (!storageOk) {
+                rS.setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        act.requestStoragePermission();
+                    }
+                });
+                rS.setClickable(true);
+            }
+            card.addView(rS);
+        }
+
         View div2 = Ui.divider(act);
         LinearLayout.LayoutParams dlp2 = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, Ui.dp(act, 0.6f)));

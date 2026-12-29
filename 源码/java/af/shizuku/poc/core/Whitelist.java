@@ -146,11 +146,18 @@ public final class Whitelist {
         return hasStorage(c);
     }
 
-    /** 用白名单授予的 GRANT_RUNTIME_PERMISSIONS 调 pm grant 自授权。 */
+    /** 当前存储运行时权限的可读状态（用于界面/终端展示）。 */
+    public static String storageSummary(Context c) {
+        return "READ_EXTERNAL_STORAGE=" + (permissionGranted(c, PERM_READ_STORAGE) ? "已授予" : "未授予")
+                + " · WRITE_EXTERNAL_STORAGE=" + (permissionGranted(c, PERM_WRITE_STORAGE) ? "已授予" : "未授予");
+    }
+
+    /** 用白名单授予的 GRANT_RUNTIME_PERMISSIONS 调 pm grant 自授权（经 sh，和探针实测一致）。 */
     private static void selfGrant(Context c, String perm) {
         try {
             java.lang.Process p = new ProcessBuilder(
-                    "/system/bin/pm", "grant", c.getPackageName(), perm)
+                    "/system/bin/sh", "-c",
+                    "pm grant " + c.getPackageName() + " " + perm)
                     .redirectErrorStream(true).start();
             p.waitFor(4, java.util.concurrent.TimeUnit.SECONDS);
             p.destroy();

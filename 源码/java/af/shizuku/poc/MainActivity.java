@@ -84,32 +84,30 @@ public class MainActivity extends Activity {
     /**
      * 白名单模式需要 READ/WRITE_EXTERNAL_STORAGE 才能真正写 /sdcard/Download/result
      * （EEBBK 固件里 MANAGE_EXTERNAL_STORAGE 是"光杆司令"）。
-     * 先后台用白名单放行的 GRANT_RUNTIME_PERMISSIONS 执行 pm grant 自授权，
-     * 没成功再弹系统授权框。
+     * 启动时直接弹系统授权框（用户可见），同时后台用白名单放行的
+     * GRANT_RUNTIME_PERMISSIONS 执行 pm grant 自授权兜底。
      */
     private void ensureStoragePermission() {
         if (!Whitelist.active(this) || Whitelist.hasStorage(this) || askedStorage) return;
         askedStorage = true;
+        requestStoragePermission();
         new Thread(new Runnable() {
             @Override
             public void run() {
-                final boolean ok = Whitelist.ensureStorage(MainActivity.this);
-                runOnUiThread(new Runnable() {
-                    @Override
-                    public void run() {
-                        if (!ok && Whitelist.active(MainActivity.this)) {
-                            try {
-                                requestPermissions(new String[]{
-                                        "android.permission.READ_EXTERNAL_STORAGE",
-                                        "android.permission.WRITE_EXTERNAL_STORAGE"
-                                }, REQ_STORAGE);
-                            } catch (Throwable ignored) {
-                            }
-                        }
-                    }
-                });
+                Whitelist.ensureStorage(MainActivity.this);
             }
         }, "poc-storage").start();
+    }
+
+    /** 主动申请外部存储读写权限（首页/终端提示点击也会调用）。 */
+    public void requestStoragePermission() {
+        try {
+            requestPermissions(new String[]{
+                    "android.permission.READ_EXTERNAL_STORAGE",
+                    "android.permission.WRITE_EXTERNAL_STORAGE"
+            }, REQ_STORAGE);
+        } catch (Throwable ignored) {
+        }
     }
 
     @Override
