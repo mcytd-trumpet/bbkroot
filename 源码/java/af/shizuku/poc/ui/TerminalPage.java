@@ -474,8 +474,11 @@ public class TerminalPage extends Page {
             appendLine("包名 " + act.getPackageName() + " · " + Whitelist.describe(act),
                     Session.KIND_DIM);
             if (!Whitelist.ensureStorage(act)) {
-                appendLine("! 未拿到外部存储写权限：cli64 写 /sdcard/Download/result 可能失败，"
-                        + "请在系统设置里开启本应用「所有文件访问权限」", Session.KIND_DIM);
+                appendLine("! 未授予存储权限：本固件只给「所有文件访问权限」无效，"
+                        + "必须授予 READ/WRITE_EXTERNAL_STORAGE，否则 /sdcard/Download/result 写不进去",
+                        Session.KIND_DIM);
+                appendLine("→ 请在系统设置里授予本应用「存储 / 文件和媒体」权限后重试",
+                        Session.KIND_DIM);
             }
             appendLine("等待 cli64 connect(cmd_skt)…", Session.KIND_DIM);
             session.start(listener());
@@ -586,7 +589,14 @@ public class TerminalPage extends Page {
                         if (!s.trim().isEmpty()) appendLine(s.trim(), Session.KIND_ERR);
                     }
                 }
-                if (reason != null && (reason.contains("四条启动路径") || reason.contains("没有可写")
+                if (Whitelist.active(act) && reason != null
+                        && (reason.contains("立即退出") || reason.contains("启动失败")
+                        || reason.contains("落位失败"))) {
+                    appendLine("cmd_skt 每次开机只可用一次：若工程模式未启用、或连接已被系统掐断，"
+                            + "重连都无效。", Session.KIND_DIM);
+                    appendLine("→ 在工程模式 Adb shell 重新执行两行（persist.sys.cmdservice.enable 需为 enable）；"
+                            + "若本机已断开过，必须先重启设备再重新触发。", Session.KIND_DIM);
+                } else if (reason != null && (reason.contains("四条启动路径") || reason.contains("没有可写")
                         || reason.contains("立即退出"))) {
                     runDiagnose();
                 }

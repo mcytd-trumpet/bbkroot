@@ -312,15 +312,18 @@ public final class ShizukuBridge {
     }
 
     /**
-     * 白名单直连用：把 libcli64.so 释放到应用私有目录（0755 + 目录 o+x），
-     * 返回可执行路径；落位失败返回 null。
+     * 白名单直连用：返回应用进程可执行的 cli64 路径。
+     *
+     * <p>必须用 nativeLibraryDir 里的 libcli64.so：Android 10+ W^X 禁止应用进程执行
+     * 可写目录（app_data_file）里的文件，私有目录副本 files/cli64 实测直接
+     * {@code error=13, Permission denied}；nativeLibraryDir 的 app_lib_file 可执行。
+     * 私有目录副本只作为个别未解压环境的兜底。
      */
     public static String ensureLocalCli(Context c) {
-        String p = copyToLocal(c, Binaries.CLI, "cli64");
-        if (p != null) return p;
         String nativePath = Binaries.path(c, Binaries.CLI);
         File f = new File(nativePath);
-        return f.exists() && f.canExecute() ? nativePath : null;
+        if (f.exists() && f.canExecute()) return nativePath;
+        return copyToLocal(c, Binaries.CLI, "cli64");
     }
 
     /** 逐级放开目录的 o+x（穿过）与 o+r（列举），失败忽略。 */

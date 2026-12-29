@@ -108,7 +108,7 @@ public final class CliChannel {
                 // 不需要 Shizuku 授权，也不借它的 1000 身份。
                 String cli = ShizukuBridge.ensureLocalCli(c);
                 if (cli == null) {
-                    error = "私有目录 cli64 落位失败";
+                    error = "cli64 落位失败（nativeLibraryDir 不可执行）";
                     return false;
                 }
                 local = true;
@@ -158,7 +158,14 @@ public final class CliChannel {
                 }
             });
             waitQuiet(readyMs);
-            if (!alive && error.isEmpty()) error = "cli64 启动后立即退出";
+            if (!alive && error.isEmpty()) {
+                String tail;
+                synchronized (lock) {
+                    tail = buf.toString().trim();
+                    buf.setLength(0);
+                }
+                error = tail.isEmpty() ? "cli64 启动后立即退出" : "cli64 启动失败：" + tail;
+            }
             return alive;
         } catch (Throwable e) {
             error = String.valueOf(e.getMessage());

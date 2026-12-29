@@ -16,6 +16,7 @@ import android.widget.TextView;
 
 import java.util.ArrayList;
 
+import af.shizuku.poc.core.Whitelist;
 import af.shizuku.poc.ui.HomePage;
 import af.shizuku.poc.ui.Icon;
 import af.shizuku.poc.ui.InfoPage;
@@ -74,6 +75,49 @@ public class MainActivity extends Activity {
 
         setContentView(root);
         push(new HomePage(this), false);
+        ensureStoragePermission();
+    }
+
+    private static final int REQ_STORAGE = 9001;
+    private boolean askedStorage;
+
+    /**
+     * 白名单模式需要 READ/WRITE_EXTERNAL_STORAGE 才能真正写 /sdcard/Download/result
+     * （EEBBK 固件里 MANAGE_EXTERNAL_STORAGE 是"光杆司令"）。
+     * 先后台用白名单放行的 GRANT_RUNTIME_PERMISSIONS 执行 pm grant 自授权，
+     * 没成功再弹系统授权框。
+     */
+    private void ensureStoragePermission() {
+        if (!Whitelist.active(this) || Whitelist.hasStorage(this) || askedStorage) return;
+        askedStorage = true;
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                final boolean ok = Whitelist.ensureStorage(MainActivity.this);
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (!ok && Whitelist.active(MainActivity.this)) {
+                            try {
+                                requestPermissions(new String[]{
+                                        "android.permission.READ_EXTERNAL_STORAGE",
+                                        "android.permission.WRITE_EXTERNAL_STORAGE"
+                                }, REQ_STORAGE);
+                            } catch (Throwable ignored) {
+                            }
+                        }
+                    }
+                });
+            }
+        }, "poc-storage").start();
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQ_STORAGE && Whitelist.active(this)) {
+            Whitelist.ensureStorage(this);
+        }
     }
 
     public int getStatusBarHeight() {

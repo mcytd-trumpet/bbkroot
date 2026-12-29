@@ -339,7 +339,7 @@ cat /proc/modules | grep -i kernelsu
 
 仓库 `源码/` 是一键化 Android 应用源码，成品 APK 发布在 [Releases](https://github.com/mcytd-trumpet/bbkroot/releases)。它把「上半部分（工程模式 / `cmd_skt` 临时 root）」与「下半部分（KernelSU LKM + Sukisu 授权）」串成**点一次按钮即可完成**的链路。
 
-**v4.0 起支持双通道**，运行时自动探测，两套都保留：
+**v4.0 起支持双通道**，运行时自动探测，两套都保留（v4.1 修复白名单模式实测出的存储与执行路径问题）：
 
 | 模式 | 触发条件 | 连接方式 |
 | :--- | :--- | :--- |
@@ -350,10 +350,16 @@ cat /proc/modules | grep -i kernelsu
 | :--- | :--- |
 | 应用名 | BBK 一键 Root |
 | 包名 | `com.hpplay.happycast`（v4.0 起；利用 EEBBK 固件 `BPackageService.isWhiteThirdApp` 白名单后门，见下节） |
-| 版本 | 4.0（versionCode 18） |
+| 版本 | 4.1（versionCode 22） |
 | ABI / 最低系统 | arm64-v8a / Android 8.0（minSdk 26，targetSdk 34） |
 | 内置资源 | `assets/kernelsu.ko`（vermagic `4.14.193`）、`assets/ksud`、`res/raw/demo.mp4`（480P 实机演示，187 KB）、`assets/rish*`、`libcli64.so`、`libchid.so`、`libterm.so` |
 | 签名 | 固定测试 keystore（仅供测试，非发布签名） |
+
+> [!IMPORTANT]
+> **白名单模式的两个固件坑（v4.1 实测修正）**
+> - **存储**：EEBBK 固件里只给「所有文件访问权限」（`MANAGE_EXTERNAL_STORAGE` / `WRITE_MEDIA_STORAGE`）是"光杆司令"，`isExternalStorageManager=true` 仍写不了 `/sdcard/Download/result`（EACCES）；必须真正授予 `READ/WRITE_EXTERNAL_STORAGE` 运行时权限。v4.1 声明了 `GRANT_RUNTIME_PERMISSIONS`（白名单同样放行），启动时用 `pm grant` 自授权，失败再弹系统授权框。
+> - **执行路径**：Android 10+ W^X 禁止应用进程执行可写私有目录文件，`/data/data/<pkg>/files/cli64` 会直接 `error=13, Permission denied`；白名单直连固定执行 `nativeLibraryDir/libcli64.so`（app_lib_file 可执行）。
+> - **cmd_skt 会话每次开机只有一次**：重启后 `persist.sys.cmdservice.enable` 会回到 `disable`，要在工程模式重新执行两行；若连接被系统看门狗掐断，重连无效，必须先重启设备（重置看门狗与内存偏移量）再重新触发。应用不做反复重连，失败会直接给出该提示。
 
 > [!IMPORTANT]
 > **安装注意（v3.x → v4.0）**

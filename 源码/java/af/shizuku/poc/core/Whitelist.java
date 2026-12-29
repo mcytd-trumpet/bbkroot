@@ -32,6 +32,10 @@ public final class Whitelist {
     public static final String PERM_PRIV_PHONE = "android.permission.READ_PRIVILEGED_PHONE_STATE";
     public static final String PERM_WRITE_MEDIA = "android.permission.WRITE_MEDIA_STORAGE";
     public static final String PERM_MANAGE_APPOPS = "android.permission.MANAGE_APP_OPS_MODES";
+    public static final String PERM_READ_STORAGE = "android.permission.READ_EXTERNAL_STORAGE";
+    public static final String PERM_WRITE_STORAGE = "android.permission.WRITE_EXTERNAL_STORAGE";
+    public static final String PERM_GRANT_RUNTIME = "android.permission.GRANT_RUNTIME_PERMISSIONS";
+    public static final String[] STORAGE_PERMS = {PERM_READ_STORAGE, PERM_WRITE_STORAGE};
 
     /** 白名单实测授予的四项 signature 权限。 */
     public static final String[] SIGNATURE_PERMS = {
@@ -91,22 +95,28 @@ public final class Whitelist {
 
     /**
      * 本地 cli64 以应用进程运行时需要写 /sdcard/Download/result。
-     * 白名单授予 WRITE_MEDIA_STORAGE 或已开「所有文件访问权限」即满足。
+     *
+     * <p>EEBBK 固件实测：只给 MANAGE_EXTERNAL_STORAGE / WRITE_MEDIA_STORAGE 是"光杆司令"，
+     * 即使 isExternalStorageManager==true，写 /sdcard/Download 仍 EACCES；
+     * 必须真正授予 READ/WRITE_EXTERNAL_STORAGE 运行时权限才能写。
      */
     public static boolean hasStorage(Context c) {
         if (c == null) return false;
-        if (Build.VERSION.SDK_INT >= 30) {
-            try {
-                if (Environment.isExternalStorageManager()) return true;
-            } catch (Throwable ignored) {
-            }
-        }
-        return permissionGranted(c, PERM_WRITE_MEDIA)
-                || permissionGranted(c, "android.permission.WRITE_EXTERNAL_STORAGE");
+        return permissionGranted(c, PERM_READ_STORAGE) && permissionGranted(c, PERM_WRITE_STORAGE);
     }
 
-    /** 白名单下用 MANAGE_APP_OPS_MODES 尝试自开「所有文件访问权限」；失败返回 false。 */
+    /**
+     * 补齐外部存储写权限：
+     * 1) 白名单授予了 GRANT_RUNTIME_PERMISSIONS，可直接 {@code pm grant} 自授权
+     *    READ/WRITE_EXTERNAL_STORAGE（实测 EXIT=0）；
+     * 2) 同时用 MANAGE_APP_OPS_MODES 把 manage_external_storage 设成 ALLOWED 作兜底。
+     * 失败返回 false（调用方应引导用户在系统设置里授予存储权限）。
+     */
     public static boolean ensureStorage(Context c) {
+        if (hasStorage(c)) return true;
+        for (String p : STORAGE_PERMS) {
+            if (!permissionGranted(c, p)) selfGrant(c, p);
+        }
         if (hasStorage(c)) return true;
         try {
             AppOpsManager ops = (AppOpsManager) c.getSystemService(Context.APP_OPS_SERVICE);
@@ -134,5 +144,17 @@ public final class Whitelist {
         } catch (Throwable ignored) {
         }
         return hasStorage(c);
+    }
+
+    /** 用白名单授予的 GRANT_RUNTIME_PERMISSIONS 调 pm grant 自授权。 */
+    private static void selfGrant(Context c, String perm) {
+        try {
+            java.lang.Process p = new ProcessBuilder(
+                    "/system/bin/pm", "grant", c.getPackageName(), perm)
+                    .redirectErrorStream(true).start();
+            p.waitFor(4, java.util.concurrent.TimeUnit.SECONDS);
+            p.destroy();
+        } catch (Throwable ignored) {
+        }
     }
 }
