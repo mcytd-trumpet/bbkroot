@@ -28,7 +28,7 @@ import java.util.List;
  */
 public final class LkmRunner {
 
-    public static final String PKG = "af.shizuku.poc";
+    public static final String PKG = Whitelist.PKG;
     public static final String KO = "kernelsu.ko";
     public static final String KSUD = "ksud";
     public static final String PRIVATE_DIR = "/data/data/" + PKG + "/files";
@@ -207,6 +207,16 @@ public final class LkmRunner {
             if (s.contains("gid=0(") || s.contains("gid=0 ")) gid0 = true;
         }
         return uid0 && gid0;
+    }
+
+    /** cmd_skt 通道只保证 uid=0（gid 仍可能是 1000）；insmod 只需要 uid=0。 */
+    public static boolean isRootUid(String idOut) {
+        if (idOut == null) return false;
+        for (String line : idOut.split("\n")) {
+            String s = line.trim();
+            if (s.contains("uid=0(") || s.contains("uid=0 ")) return true;
+        }
+        return false;
     }
 
     /** 从 uname -r 输出提取内核 release（首个空白前的 token）。 */

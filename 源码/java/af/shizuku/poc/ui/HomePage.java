@@ -12,11 +12,11 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 import af.shizuku.poc.MainActivity;
-import af.shizuku.poc.R;
 import af.shizuku.poc.core.Binaries;
 import af.shizuku.poc.core.LkmRunner;
 import af.shizuku.poc.core.ShizukuBridge;
 import af.shizuku.poc.core.Flow;
+import af.shizuku.poc.core.Whitelist;
 
 public class HomePage extends Page {
 
@@ -165,9 +165,9 @@ public class HomePage extends Page {
         c.addView(h);
 
         TextView p = Ui.text(act,
-                "上半部分接管 cmd_skt 取得 uid=0 / gid=0；\n"
-                        + "下半部分自动 insmod kernelsu.ko 加载内核态 root，\n"
-                        + "并拉起 SukiSU 管理器授权 Sukisu。重启即失效。",
+                "白名单包名直连 cmd_skt（无需 Shizuku 授权），\n"
+                        + "取得 uid=0 后自动 insmod kernelsu.ko 加载内核态 root，\n"
+                        + "并拉起 SukiSU 管理器；旧 Shizuku 链路保留兜底。重启即失效。",
                 12.5f, 0xFFC6BAD0);
         p.setMaxWidth(Ui.dp(act, 268));
         c.addView(p);
@@ -222,13 +222,15 @@ public class HomePage extends Page {
         dlp.bottomMargin = Ui.dp(act, 10);
         card.addView(div, dlp);
 
+        boolean wl = Whitelist.active(act);
         LinearLayout r2 = Ui.row(act);
-        r2.addView(Ui.dot(act, Flow.demo ? Ui.WARN : (authorized ? Ui.OK : Ui.ERROR)));
-        TextView b = Ui.text(act, "Shizuku 通道", 12f, Ui.TEXT, true);
+        r2.addView(Ui.dot(act, Flow.demo ? Ui.WARN : ((wl || authorized) ? Ui.OK : Ui.ERROR)));
+        TextView b = Ui.text(act, wl ? "白名单通道" : "Shizuku 通道", 12f, Ui.TEXT, true);
         b.setPadding(Ui.dp(act, 9), 0, 0, 0);
         r2.addView(b);
         r2.addView(Ui.flex(act));
-        r2.addView(Ui.mono(act, Flow.demo ? "demo" : ShizukuBridge.describe(), 10f, Ui.TEXT_3));
+        r2.addView(Ui.mono(act, Flow.demo ? "demo"
+                : (wl ? Whitelist.describe(act) : ShizukuBridge.describe()), 10f, Ui.TEXT_3));
         card.addView(r2);
 
         View div2 = Ui.divider(act);
@@ -263,7 +265,7 @@ public class HomePage extends Page {
                 "输入 id，校验 uid=0",
                 "关 SELinux，把 root 交给 Shizuku",
                 "重开终端执行 chid，gid 归零",
-                "释放 ksud / kernelsu.ko 到 /data/local/tmp",
+                "释放 ksud / kernelsu.ko 到应用私有目录",
                 "执行 ksud insmod ... allow_shell=1",
                 "校验 /proc/modules，确认内核态 root",
                 "拉起 SukiSU 管理器，授权 Sukisu"

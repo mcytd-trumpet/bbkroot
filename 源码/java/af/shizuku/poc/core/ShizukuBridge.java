@@ -311,6 +311,18 @@ public final class ShizukuBridge {
         }
     }
 
+    /**
+     * 白名单直连用：把 libcli64.so 释放到应用私有目录（0755 + 目录 o+x），
+     * 返回可执行路径；落位失败返回 null。
+     */
+    public static String ensureLocalCli(Context c) {
+        String p = copyToLocal(c, Binaries.CLI, "cli64");
+        if (p != null) return p;
+        String nativePath = Binaries.path(c, Binaries.CLI);
+        File f = new File(nativePath);
+        return f.exists() && f.canExecute() ? nativePath : null;
+    }
+
     /** 逐级放开目录的 o+x（穿过）与 o+r（列举），失败忽略。 */
     private static void openTraverse(File dir) {
         File d = dir;

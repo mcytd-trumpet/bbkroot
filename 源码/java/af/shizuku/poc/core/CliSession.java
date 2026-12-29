@@ -45,7 +45,7 @@ public class CliSession implements Session {
                         if (closed) return;
                         if (ok) {
                             ready = true;
-                            l.onLine("✓ cmd_skt connected · " + ShizukuBridge.describe(), KIND_OK);
+                            l.onLine("✓ cmd_skt connected · " + CliChannel.get().describe(), KIND_OK);
                         } else {
                             l.onFail(CliChannel.get().error());
                         }

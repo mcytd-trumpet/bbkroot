@@ -1,17 +1,22 @@
 > [!NOTE]
-> 本目录是以 **ShizukuPlusPOC 2.1** 为底座改造的「BBK 一键 Root」工程（v3.4）。
+> 本目录是以 **ShizukuPlusPOC 2.1** 为底座改造的「BBK 一键 Root」工程（v4.0）。
+> v4.0 起包名为 `com.hpplay.happycast`，新增**白名单直连 + Shizuku 回退**双通道：
+> 在 EEBBK 固件上利用 `BPackageService.isWhiteThirdApp` 白名单后门拿到 signature 权限，
+> 由应用进程直接执行私有目录的 `cli64` 连 `cmd_skt` 获取 `uid=0`，**不再需要 Shizuku 授权**；
+> 其他设备/白名单未生效时自动回退到原有 Shizuku 链路。详见仓库根目录 README
+> 「一键化工具」与「PackageManager 签名白名单后门」两节。
 > 内置实机操作演示 `res/raw/demo.mp4`（480×768、187 KB，已剪掉开头等待），首页按钮可应用内播放。
 > 与上游的差异：把 root 交给原版 Shizuku 后，binder 会中断再恢复；应用延迟约 3 秒轮询等待
 > `Shizuku.getUid()==0`，**跳过易超时的 rish / libchid**，直接用 `libterm` 起独立 root shell，
-> 校验 `id` 为 `uid=0 / gid=0` 后加载模块（不再传回 Shizuku / Shizuku+）。
-> `ksud` 与 `kernelsu.ko` 均直接位于 `/data/data/af.shizuku.poc/files`，用 `pm path` 确认包名后
+> 校验 `id` 为 root 后加载模块（不再传回 Shizuku / Shizuku+）。
+> `ksud` 与 `kernelsu.ko` 均直接位于 `/data/data/com.hpplay.happycast/files`，用 `pm path` 确认包名后
 > 直接 `insmod`，**不复制到 `/data/local/tmp`**。
 > 每次加载前复查 `/proc/modules`（已加载则跳过）、`pm path`、`ksud` 可执行权限（0755）、
 > KO 可读与 `vermagic`：
 > 内核为 `4.14.193` 时用内置 KO（失败重试最多 3 次后提供手动导入）；其他内核跳过内置 KO，
 > 从 `bbkroot` 仓库的 `kernelsu/` 与 Releases 检索匹配 KO 下载校验后加载，无匹配则直接让用户导入自己的 KO。
 > 应用完整用法见仓库根目录 [README.md](../README.md#一键化工具bbk-一键-root)，成品见 [Releases](https://github.com/mcytd-trumpet/bbkroot/releases)。
-> 下文为上游 POC 的原始技术说明，保留供原理参考。
+> 下文为上游 POC 的原始技术说明，保留供原理参考（包名、版本号以 v4.0 为准）。
 
 # Shizuku+ cli64 一键提权 POC（Android App）
 
@@ -22,21 +27,33 @@
 ## 快速开始
 
 ```bash
-adb uninstall af.shizuku.poc   # 1.5 起签名密钥已固定，从更早的版本升级要先卸载
-adb install ShizukuPlusPOC.apk
+adb uninstall af.shizuku.poc   # v4.0 包名已改为 com.hpplay.happycast，旧版需先卸载
+adb install BBKOneRoot.apk
 ```
 
-也可以把 APK 拷到手机点击安装（需允许「未知来源」）。装好后先在 Shizuku（或 Shizuku+）里给 `af.shizuku.poc` 授权，再打开本应用。
+也可以把 APK 拷到手机点击安装（需允许「未知来源」）。EEBBK 固件上装好即可使用（白名单直连，无需 Shizuku 授权）；其他设备需先在 Shizuku（或 Shizuku+）里给 `com.hpplay.happycast` 授权。
 
 | 项 | 值 |
 |---|---|
-| 包名 | `af.shizuku.poc` |
+| 包名 | `com.hpplay.happycast` |
 | ABI | arm64-v8a |
 | 最低系统 | Android 8.0（minSdk 26） |
 | targetSdk | 34 |
-| 体积 | 141 KB |
-| 版本 | 1.6（versionCode 7） |
-| 签名 | debug keystore（仅供测试） |
+| 内置 | `assets/kernelsu.ko`（4.14.193）、`assets/ksud`、`res/raw/demo.mp4`（187 KB） |
+| 版本 | 4.0（versionCode 18） |
+| 签名 | 固定测试 keystore `.signing/poc.keystore`（仅供测试） |
+
+## v4.0 白名单直连（新增）
+
+EEBBK 固件 `BPackageService.isWhiteThirdApp(pkg)` 只比对包名 `com.hpplay.happycast` / `com.tencent.wemeet.app`，
+被接入 `grantSignaturePermission` 等 6 处检查点，自签名 APK 改名即可拿到 `INSTALL_PACKAGES`、`DELETE_PACKAGES`、
+`WRITE_SECURE_SETTINGS`、`READ_PRIVILEGED_PHONE_STATE` 等 signature 权限（进程 UID 仍是普通应用，SELinux 仍是 `untrusted_app`）。
+
+- `core/Whitelist.java`：`isWhitelistPkg()` / `active(Context)`（包名命中且至少一项 signature 权限已授予）/ `describe()` / `ensureStorage()`（反射 `AppOpsManager.setMode` 自开所有文件访问）
+- `core/LocalSession.java`：`ProcessBuilder` 直接跑应用私有目录 `cli64`，stdin/stdout/stderr 经 `StreamSession` 透传
+- `core/CliChannel.java`：`active()` 为真时走 `LocalSession` 并标记 `local`，否则走原 Shizuku `openCli`
+- `core/Channel.java` / `ui/TerminalPage.java` / `ui/LkmPage.java`：白名单激活时跳过 Shizuku 连接与授权检查、跳过 binder 等待，`id` 校验只要求 `uid=0`（`cmd_skt` 通道 gid 可能为 1000）
+- 其他设备自动回退原 Shizuku 链路，两套通道并存
 
 ## 之前为什么报 `create RET_FILE failed: Permission denied`
 

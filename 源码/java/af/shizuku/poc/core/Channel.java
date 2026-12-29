@@ -38,6 +38,11 @@ public final class Channel {
     private Channel() {}
 
     public static boolean connect(Context c) {
+        // 白名单直连：应用进程直接跑 cli64 连 cmd_skt，不依赖 Shizuku 授权 / libterm。
+        if (Whitelist.active(c)) {
+            term = false;
+            return CliChannel.get().connect(c);
+        }
         if (TermChannel.get().connect(c)) {
             term = true;
             return true;
@@ -52,7 +57,8 @@ public final class Channel {
     }
 
     public static String name() {
-        return term ? "libterm · 内部 root shell" : "cli64 · cmd_skt";
+        if (term) return "libterm · 内部 root shell";
+        return CliChannel.get().isLocal() ? "cli64 · cmd_skt（白名单直连）" : "cli64 · cmd_skt";
     }
 
     public static String error() {

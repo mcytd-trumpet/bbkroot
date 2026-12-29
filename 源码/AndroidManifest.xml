@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="af.shizuku.poc"
-    android:versionCode="17"
-    android:versionName="3.4">
+    package="com.hpplay.happycast"
+    android:versionCode="18"
+    android:versionName="4.0">
 
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34" />
 
@@ -10,6 +10,18 @@
 
     <!-- 非 4.14.193 内核时，从 bbkroot 仓库检索并下载匹配的内核模块。 -->
     <uses-permission android:name="android.permission.INTERNET" />
+
+    <!-- EEBBK 固件签名白名单后门：包名为 com.hpplay.happycast 时，
+         BPackageService.isWhiteThirdApp 让 grantSignaturePermission 直接放行，
+         以下 signature 级权限会被授予（普通设备未授予时自动回退 Shizuku 通道）。 -->
+    <uses-permission android:name="android.permission.INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.DELETE_PACKAGES" />
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
+    <uses-permission android:name="android.permission.READ_PRIVILEGED_PHONE_STATE" />
+    <!-- 白名单直连时以应用进程执行 cli64，需要写 /sdcard/Download/result -->
+    <uses-permission android:name="android.permission.WRITE_MEDIA_STORAGE" />
+    <uses-permission android:name="android.permission.MANAGE_APP_OPS_MODES" />
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
 
     <!-- 三个名字是 Shizuku 各分支沿用的客户端权限名：
          Plus / Plus-legacy / 原版。服务端按 requestedPermissions 枚举客户端，
@@ -36,6 +48,7 @@
         android:allowBackup="false"
         android:extractNativeLibs="true"
         android:hardwareAccelerated="true"
+        android:requestLegacyExternalStorage="true"
         android:supportsRtl="false">
 
         <activity
@@ -53,7 +66,7 @@
         <!-- Shizuku 的 binder 入口：authority 必须是 <包名>.shizuku -->
         <provider
             android:name=".PocShizukuProvider"
-            android:authorities="af.shizuku.poc.shizuku"
+            android:authorities="com.hpplay.happycast.shizuku"
             android:exported="true"
             android:multiprocess="false" />
     </application>

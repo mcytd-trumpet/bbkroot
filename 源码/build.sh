@@ -9,7 +9,7 @@ ROOT="$(cd "$(dirname "$0")" && pwd)"
 SHIZUKU_JAR="$ROOT/libs/shizuku-api.jar"
 OUT="$ROOT/build"
 NAME="BBKOneRoot"
-PKG="af.shizuku.poc"
+PKG="com.hpplay.happycast"
 
 # 签名密钥必须放在 build/ 之外：build/ 每次 rm -rf，放里面会导致每次签名都变，
 # 手机上就无法覆盖安装（INSTALL_FAILED_UPDATE_INCOMPATIBLE）。

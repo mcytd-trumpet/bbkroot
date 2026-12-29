@@ -20,6 +20,7 @@ import af.shizuku.poc.core.Flow;
 import af.shizuku.poc.core.LkmRunner;
 import af.shizuku.poc.core.Session;
 import af.shizuku.poc.core.ShizukuBridge;
+import af.shizuku.poc.core.Whitelist;
 
 /**
  * 一键链路的下半部分：不传回 Shizuku / Shizuku+，也不走易超时的 rish / chid，
@@ -190,8 +191,8 @@ public class LkmPage extends Page {
                 "$ cat /proc/modules | grep -i kernelsu",
                 "✓ 尚未加载，继续",
                 "$ " + LkmRunner.pmPathCommand(),
-                "package:/data/app/~~demo==/af.shizuku.poc-xxx==/base.apk",
-                "✓ pm 已确认应用包名，直接使用 /data/data/af.shizuku.poc/files",
+                "package:/data/app/~~demo==/" + LkmRunner.PKG + "-xxx==/base.apk",
+                "✓ pm 已确认应用包名，直接使用 " + LkmRunner.PRIVATE_DIR,
                 "$ ls -l " + ksud + "; test -x " + ksud + " && echo KSUD_EXEC_OK",
                 "-rwxr-xr-x 1 root root 7308096 ksud",
                 "KSUD_EXEC_OK",
@@ -254,7 +255,11 @@ public class LkmPage extends Page {
             public void run() {
                 // Shizuku 原版从 system 切到 root 时 binder 会中断，随后自行恢复；
                 // 延迟几秒再轮询 uid=0，稳定后才建立 root shell 并加载内核。
-                if (!waitForRootBinder()) {
+                // 白名单直连模式不依赖 Shizuku，直接跳过这一等待。
+                if (Whitelist.active(act)) {
+                    lineAsync("· 白名单直连模式：跳过 Shizuku binder 等待，直接用 cmd_skt 的 uid=0 通道",
+                            Session.KIND_DIM);
+                } else if (!waitForRootBinder()) {
                     fail("等待 Shizuku 切到 root 超时（binder 未恢复 uid=0），已阻止加载", false);
                     return;
                 }
@@ -292,12 +297,19 @@ public class LkmPage extends Page {
                 lineAsync("$ " + LkmRunner.idCommand(), Session.KIND_ECHO);
                 Channel.Result ir = Channel.exec(LkmRunner.idCommand(), 8000);
                 dumpAsync(ir.out, Session.KIND_OK);
-                if (!ir.alive || !LkmRunner.isRootShell(ir.out)) {
-                    fail("当前 shell 不是 uid=0 / gid=0 的 root，已阻止加载（"
+                boolean strict = LkmRunner.isRootShell(ir.out);
+                boolean relaxed = Whitelist.active(act) && LkmRunner.isRootUid(ir.out);
+                if (!ir.alive || (!strict && !relaxed)) {
+                    fail("当前 shell 不是 uid=0 的 root，已阻止加载（"
                             + (ir.out == null ? "无输出" : ir.out.trim()) + "）", false);
                     return;
                 }
-                lineAsync("✓ root shell 权限已确认：uid=0 gid=0", Session.KIND_OK);
+                if (strict) {
+                    lineAsync("✓ root shell 权限已确认：uid=0 gid=0", Session.KIND_OK);
+                } else {
+                    lineAsync("✓ root 权限已确认：uid=0（白名单直连 cmd_skt；gid 未归零，insmod 只需 uid=0）",
+                            Session.KIND_OK);
+                }
 
                 decideAndLoad();
             }

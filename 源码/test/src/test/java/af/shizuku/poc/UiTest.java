@@ -241,7 +241,7 @@ public class UiTest {
         // chid 成功后不再传回 Shizuku / Shizuku+，直接进入 LKM 导入运行
         ShadowLooper.idleMainLooper(6, TimeUnit.SECONDS);
         assertTrue("应直接从私有目录 insmod", hasText(
-                "insmod /data/data/af.shizuku.poc/files/kernelsu.ko allow_shell=1"));
+                "insmod /data/data/com.hpplay.happycast/files/kernelsu.ko allow_shell=1"));
         assertFalse("不应复制到 /data/local/tmp", hasText("cp -f /data"));
         assertTrue("应加载内核模块", hasText("KernelSU LKM 已加载"));
         assertTrue("应拉起 SukiSU 管理器", hasText("com.sukisu.nova.ui"));
@@ -297,7 +297,7 @@ public class UiTest {
     @Test
     public void demoVideoEntryIsAvailable() {
         assertTrue("首页应有演示视频入口", hasText("观看工程模式演示"));
-        assertEquals("android.resource://" + act.getPackageName() + "/" + R.raw.demo,
+        assertEquals("android.resource://" + act.getPackageName() + "/" + com.hpplay.happycast.R.raw.demo,
                 af.shizuku.poc.ui.DemoVideoPage.videoUri(act).toString());
     }
 

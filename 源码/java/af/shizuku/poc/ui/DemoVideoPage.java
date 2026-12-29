@@ -11,7 +11,6 @@ import android.widget.TextView;
 import android.widget.VideoView;
 
 import af.shizuku.poc.MainActivity;
-import af.shizuku.poc.R;
 
 /**
  * 应用内播放工程模式 Adb shell 操作演示（res/raw/demo.mp4，480P 压缩版）。
@@ -22,7 +21,7 @@ public class DemoVideoPage extends Page {
 
     /** 用 android.resource:// 播放 res/raw/demo.mp4，避免 file:///android_asset 兼容问题。 */
     public static Uri videoUri(android.content.Context c) {
-        return Uri.parse("android.resource://" + c.getPackageName() + "/" + R.raw.demo);
+        return Uri.parse("android.resource://" + c.getPackageName() + "/" + com.hpplay.happycast.R.raw.demo);
     }
 
     public DemoVideoPage(MainActivity a) {

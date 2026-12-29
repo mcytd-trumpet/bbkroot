@@ -65,6 +65,8 @@ public final class CliChannel {
     private volatile boolean alive;
     private volatile String error = "";
     private volatile boolean connecting;
+    private volatile boolean local;
+    private volatile String route = "";
 
     private CliChannel() {}
 
@@ -80,6 +82,20 @@ public final class CliChannel {
         return alive;
     }
 
+    /** 是否白名单直连（应用进程直接跑 cli64，不经过 Shizuku）。 */
+    public boolean isLocal() {
+        return local;
+    }
+
+    public String route() {
+        return route;
+    }
+
+    /** 当前通道身份的一行摘要。 */
+    public String describe() {
+        return local ? "白名单直连 · 本地 cli64" : ShizukuBridge.describe();
+    }
+
     /** 起一次 cli64；已起过就直接复用。返回是否可用。 */
     public synchronized boolean connect(Context c) {
         if (alive) return true;
@@ -87,15 +103,30 @@ public final class CliChannel {
         connecting = true;
         error = "";
         try {
-            if (!ShizukuBridge.connected()) {
-                error = "Shizuku 未连接";
-                return false;
+            if (Whitelist.active(c)) {
+                // 白名单包名 + signature 权限已授予：应用进程直接执行 cli64 连 cmd_skt，
+                // 不需要 Shizuku 授权，也不借它的 1000 身份。
+                String cli = ShizukuBridge.ensureLocalCli(c);
+                if (cli == null) {
+                    error = "私有目录 cli64 落位失败";
+                    return false;
+                }
+                local = true;
+                route = "白名单直连 " + cli;
+                session = new LocalSession(cli);
+            } else {
+                if (!ShizukuBridge.connected()) {
+                    error = "Shizuku 未连接";
+                    return false;
+                }
+                if (!ShizukuBridge.granted()) {
+                    error = "Shizuku 尚未授权本应用";
+                    return false;
+                }
+                local = false;
+                route = "Shizuku newProcess cli64";
+                session = ShizukuBridge.openCli(c);
             }
-            if (!ShizukuBridge.granted()) {
-                error = "Shizuku 尚未授权本应用";
-                return false;
-            }
-            session = ShizukuBridge.openCli(c);
             alive = true;
             session.start(new Session.Listener() {
                 @Override
@@ -212,6 +243,8 @@ public final class CliChannel {
     public synchronized void reset() {
         alive = false;
         session = null;
+        local = false;
+        route = "";
         synchronized (lock) {
             buf.setLength(0);
         }

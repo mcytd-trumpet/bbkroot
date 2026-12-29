@@ -26,6 +26,7 @@ import af.shizuku.poc.core.RootHandoff;
 import af.shizuku.poc.core.Session;
 import af.shizuku.poc.core.Shell;
 import af.shizuku.poc.core.ShizukuBridge;
+import af.shizuku.poc.core.Whitelist;
 
 public class TerminalPage extends Page {
 
@@ -352,8 +353,15 @@ public class TerminalPage extends Page {
             return;
         }
 
-        // 真实链路必须经 Shizuku：应用自身 uid 连不上 cmd_skt，也写不了
-        // /sdcard/Download/result（就是 create RET_FILE failed 的来源）。
+        // 白名单包名（com.hpplay.happycast）拿到 signature 权限后，应用进程直接执行 cli64
+        // 连 cmd_skt，不需要 Shizuku 授权；未命中白名单的设备仍走下面的原 Shizuku 链路。
+        if (Whitelist.active(act)) {
+            openRemote();
+            return;
+        }
+
+        // 普通设备回退：应用自身 uid 连不上 cmd_skt，也写不了
+        // /sdcard/Download/result（就是 create RET_FILE failed 的来源），必须经 Shizuku。
         if (!ShizukuBridge.connected()) {
             appendLine("Shizuku 未连接，等待服务端下发 binder…", Session.KIND_DIM);
             appendLine("本应用自身 uid 没有 shell 权限，每条命令都要借服务端的身份执行。", Session.KIND_DIM);
@@ -374,7 +382,7 @@ public class TerminalPage extends Page {
         if (!ShizukuBridge.granted()) {
             int uid = ShizukuBridge.serverUid();
             appendLine("Shizuku 已连接（" + ShizukuBridge.uidLabel(uid) + "），尚未授权本应用", Session.KIND_DIM);
-            showHint("等待授权", "在 Shizuku 里允许 af.shizuku.poc 使用 API，再回到本页。",
+            showHint("等待授权", "在 Shizuku 里允许 " + act.getPackageName() + " 使用 API，再回到本页。",
                     "请求授权", new View.OnClickListener() {
                         @Override
                         public void onClick(View v) {
@@ -446,6 +454,11 @@ public class TerminalPage extends Page {
             for (String s : msg.split("\n")) {
                 if (!s.trim().isEmpty()) appendLine(s.trim(), Session.KIND_ERR);
             }
+            if (Whitelist.active(act)) {
+                appendLine("白名单直连启动失败：" + msg, Session.KIND_ERR);
+                failWith(msg);
+                return;
+            }
             appendLine("服务端身份 " + ShizukuBridge.describe() + "，四条落位路径都没能 exec，逐条探测如下：",
                     Session.KIND_DIM);
             runDiagnose();
@@ -454,6 +467,20 @@ public class TerminalPage extends Page {
         }
         started = true;
         bootAt = SystemClock.uptimeMillis();
+        if (mode == MODE_CLI && Whitelist.active(act)) {
+            // 白名单直连：cli64 由应用进程直接 fork，命令由 cmd_skt 服务端以 uid=0 执行
+            appendLine("$ ./libcli64.so  ·  白名单直连（应用进程执行，无需 Shizuku 授权）",
+                    Session.KIND_ECHO);
+            appendLine("包名 " + act.getPackageName() + " · " + Whitelist.describe(act),
+                    Session.KIND_DIM);
+            if (!Whitelist.ensureStorage(act)) {
+                appendLine("! 未拿到外部存储写权限：cli64 写 /sdcard/Download/result 可能失败，"
+                        + "请在系统设置里开启本应用「所有文件访问权限」", Session.KIND_DIM);
+            }
+            appendLine("等待 cli64 connect(cmd_skt)…", Session.KIND_DIM);
+            session.start(listener());
+            return;
+        }
         int uid = ShizukuBridge.serverUid();
         String r = ShizukuBridge.route();
         appendLine(mode == MODE_CLI
@@ -630,6 +657,18 @@ public class TerminalPage extends Page {
         Flow.step = Flow.STEP_ROOT;
 
         String gid = Shell.gidOf(line);
+        if (Whitelist.active(act)) {
+            appendLine("✓ 已确认 uid=0" + (gid.isEmpty() ? "" : " · " + gid)
+                    + "（白名单直连 cmd_skt；gid 保持 1000，insmod 只需 uid=0）", Session.KIND_OK);
+            appendLine("→ 1. setenforce 0：不关 SELinux，pm path / ls /data/app 会被拦成空输出",
+                    Session.KIND_DIM);
+            appendLine("→ 2. 执行原版 Shizuku 的 libshizuku.so，把 root 交给它（失败不阻断）",
+                    Session.KIND_DIM);
+            appendLine("→ 3. 直接用当前 root 通道加载 KernelSU LKM（ksud insmod）", Session.KIND_DIM);
+            h.removeCallbacks(autoHandoff);
+            h.postDelayed(autoHandoff, AUTO_HANDOFF_MS);
+            return;
+        }
         appendLine("✓ 已确认 uid=0" + (gid.isEmpty() ? "" : " · " + gid)
                 + "（POC 只拿到 uid=0，gid 尚未归零）", Session.KIND_OK);
         appendLine("→ 1. setenforce 0：不关 SELinux，pm path 会被拦成空输出", Session.KIND_DIM);
@@ -771,7 +810,7 @@ public class TerminalPage extends Page {
                                     });
                                 }
                             },
-                            12000);
+                            Whitelist.active(act) ? 6000 : 12000);
                 } catch (Throwable e) {
                     h.post(new Runnable() {
                         @Override
@@ -792,6 +831,29 @@ public class TerminalPage extends Page {
 
     private void afterHandoff(boolean ok) {
         handingOff = false;
+        if (Whitelist.active(act)) {
+            // 白名单模式不依赖 Shizuku 授权：交接成功只是把 root 也给了 Shizuku；
+            // 失败（未装/未运行）不阻断，直接用 cmd_skt 的 uid=0 通道进入加载。
+            if (ok) {
+                appendLine("✓ 授权完成：原版 Shizuku 已以 root 运行（uid=0）", Session.KIND_OK);
+            } else {
+                appendLine("· Shizuku 交接未完成（未安装或未运行），白名单模式直接用 cmd_skt 的 uid=0 继续",
+                        Session.KIND_DIM);
+            }
+            appendLine("→ 不依赖 Shizuku 授权，直接进入 KernelSU LKM 加载", Session.KIND_DIM);
+            setPill("● root", Ui.OK, 0x14FFB4AB, 0x40FFB4AB);
+            h.postDelayed(new Runnable() {
+                @Override
+                public void run() {
+                    if (!exited) {
+                        hintBar.setVisibility(View.GONE);
+                        Flow.step = Flow.STEP_CHID;
+                        act.push(new LkmPage(act), true);
+                    }
+                }
+            }, 500);
+            return;
+        }
         if (ok) {
             // 启动命令跑完 ≠ 拿到 root：必须再问一次服务端身份
             int uid = ShizukuBridge.serverUid();

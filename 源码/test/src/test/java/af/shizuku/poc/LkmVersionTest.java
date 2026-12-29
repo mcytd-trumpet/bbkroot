@@ -92,12 +92,12 @@ public class LkmVersionTest {
 
     @Test
     public void ksudPermissionCheck() {
-        String cmd = LkmRunner.ksudPermCommand("/data/data/af.shizuku.poc/files/ksud");
-        assertTrue(cmd.contains("test -x /data/data/af.shizuku.poc/files/ksud"));
+        String cmd = LkmRunner.ksudPermCommand("/data/data/com.hpplay.happycast/files/ksud");
+        assertTrue(cmd.contains("test -x /data/data/com.hpplay.happycast/files/ksud"));
         assertTrue(LkmRunner.ksudExecutable("-rwxr-xr-x 1 root root 7308096 ksud\nKSUD_EXEC_OK"));
         assertFalse(LkmRunner.ksudExecutable("-rw-r--r-- 1 root root ksud\nKSUD_NOT_EXEC"));
-        assertEquals("chmod 0755 /data/data/af.shizuku.poc/files/ksud",
-                LkmRunner.chmodKsudCommand("/data/data/af.shizuku.poc/files/ksud"));
+        assertEquals("chmod 0755 /data/data/com.hpplay.happycast/files/ksud",
+                LkmRunner.chmodKsudCommand("/data/data/com.hpplay.happycast/files/ksud"));
     }
 
     @Test
@@ -107,8 +107,8 @@ public class LkmVersionTest {
         String[] cmds = LkmRunner.attemptCommands(LkmRunner.KSUD_PATH);
         assertEquals(4, cmds.length);
         assertEquals("dmesg -c >/dev/null 2>&1", cmds[0]);
-        assertEquals("/data/data/af.shizuku.poc/files/ksud insmod "
-                + "/data/data/af.shizuku.poc/files/kernelsu.ko allow_shell=1", cmds[1]);
+        assertEquals("/data/data/com.hpplay.happycast/files/ksud insmod "
+                + "/data/data/com.hpplay.happycast/files/kernelsu.ko allow_shell=1", cmds[1]);
         assertEquals("echo \"EXIT=$?\"", cmds[2]);
         assertEquals("cat /proc/modules | grep -i kernelsu", cmds[3]);
         assertTrue(LkmRunner.loaded("kernelsu 20480 0 - Live 0xffffffc0 (OE)"));
@@ -117,15 +117,15 @@ public class LkmVersionTest {
 
     @Test
     public void privateDirIsUsedDirectlyWithoutCopy() {
-        assertEquals("pm path af.shizuku.poc", LkmRunner.pmPathCommand());
-        assertTrue(LkmRunner.pkgVisible("package:/data/app/~~x==/af.shizuku.poc-1==/base.apk"));
+        assertEquals("pm path com.hpplay.happycast", LkmRunner.pmPathCommand());
+        assertTrue(LkmRunner.pkgVisible("package:/data/app/~~x==/com.hpplay.happycast-1==/base.apk"));
         assertFalse(LkmRunner.pkgVisible("package:/data/app/~~x==/moe.shizuku.privileged.api-1==/base.apk"));
-        assertEquals("/data/data/af.shizuku.poc/files", LkmRunner.PRIVATE_DIR);
-        assertEquals("/data/data/af.shizuku.poc/files/ksud", LkmRunner.ksudPath("/data/user/0/af.shizuku.poc/files"));
-        assertEquals("/data/data/af.shizuku.poc/files/kernelsu.ko",
-                LkmRunner.koPath("/data/user/0/af.shizuku.poc/files"));
+        assertEquals("/data/data/com.hpplay.happycast/files", LkmRunner.PRIVATE_DIR);
+        assertEquals("/data/data/com.hpplay.happycast/files/ksud", LkmRunner.ksudPath("/data/user/0/com.hpplay.happycast/files"));
+        assertEquals("/data/data/com.hpplay.happycast/files/kernelsu.ko",
+                LkmRunner.koPath("/data/user/0/com.hpplay.happycast/files"));
         String cmd = LkmRunner.koPermCommand(LkmRunner.KO_PATH);
-        assertTrue(cmd.contains("test -r /data/data/af.shizuku.poc/files/kernelsu.ko"));
+        assertTrue(cmd.contains("test -r /data/data/com.hpplay.happycast/files/kernelsu.ko"));
         assertTrue(LkmRunner.koReadable("-rw-r--r-- 1 root root 6119744 kernelsu.ko\nKO_READ_OK"));
         assertFalse(LkmRunner.koReadable("KO_NOT_READ"));
     }

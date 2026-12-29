@@ -339,21 +339,34 @@ cat /proc/modules | grep -i kernelsu
 
 仓库 `源码/` 是一键化 Android 应用源码，成品 APK 发布在 [Releases](https://github.com/mcytd-trumpet/bbkroot/releases)。它把「上半部分（工程模式 / `cmd_skt` 临时 root）」与「下半部分（KernelSU LKM + Sukisu 授权）」串成**点一次按钮即可完成**的链路。
 
+**v4.0 起支持双通道**，运行时自动探测，两套都保留：
+
+| 模式 | 触发条件 | 连接方式 |
+| :--- | :--- | :--- |
+| **白名单直连**（默认优先） | 包名命中固件白名单（本应用包名即 `com.hpplay.happycast`）且 signature 权限已授予 | 应用进程直接执行私有目录里的 `cli64` 连 `cmd_skt`，**不需要 Shizuku 授权** |
+| **Shizuku 回退** | 非 EEBBK 固件 / 白名单未生效 | 沿用 v3.x 的 Shizuku `newProcess` 链路（需在 Shizuku / Shizuku+ 中授权本应用） |
+
 | 项 | 值 |
 | :--- | :--- |
 | 应用名 | BBK 一键 Root |
-| 包名 | `af.shizuku.poc`（与 ShizukuPlusPOC 同签名，可直接覆盖安装） |
-| 版本 | 3.4（versionCode 17） |
+| 包名 | `com.hpplay.happycast`（v4.0 起；利用 EEBBK 固件 `BPackageService.isWhiteThirdApp` 白名单后门，见下节） |
+| 版本 | 4.0（versionCode 18） |
 | ABI / 最低系统 | arm64-v8a / Android 8.0（minSdk 26，targetSdk 34） |
 | 内置资源 | `assets/kernelsu.ko`（vermagic `4.14.193`）、`assets/ksud`、`res/raw/demo.mp4`（480P 实机演示，187 KB）、`assets/rish*`、`libcli64.so`、`libchid.so`、`libterm.so` |
 | 签名 | 固定测试 keystore（仅供测试，非发布签名） |
+
+> [!IMPORTANT]
+> **安装注意（v3.x → v4.0）**
+> - 包名已从 `af.shizuku.poc` 改为 `com.hpplay.happycast`，**不能覆盖安装**。请先 `adb uninstall af.shizuku.poc`（或手动卸载旧版）再装 v4.0。
+> - 若设备预装了同包名应用（`com.hpplay.happycast`），会因签名不同而安装失败，需先卸载预装版（或在无该应用的 EEBBK 设备上安装）。
+> - 回退 Shizuku 模式时，Shizuku 授权要**重新给新包名** `com.hpplay.happycast`。
 
 **前置：工程模式 Adb shell（手动两行，只做一次）**
 
 打开「紫光展锐工程模式 → Adb shell」，在两个输入框里分别填入：
 
 ```text
-/data/data/af.shizuku.poc/files/cli64
+/data/data/com.hpplay.happycast/files/cli64
 setprop persist.sys.cmdservice.enable enable
 ```
 
@@ -362,14 +375,17 @@ setprop persist.sys.cmdservice.enable enable
 > [!IMPORTANT]
 > 第一行必须是本应用私有目录里的 `cli64` 真实路径（应用安装后会自动释放并 `chmod 0755`、放开目录 o+x）。
 > **`/data/local/tmp` 下不可用**：权限不够，即使手动 `chmod 755` 也无效。
+> 白名单直连模式下由应用自己执行同一个 `cli64` 连 `cmd_skt`，若固件已把 `persist.sys.cmdservice.enable` 置为 `enable` 可跳过此步；不确定就照做一次。
 > 应用首页「▶ 观看工程模式演示（480P）」内置了这段实机操作录像，可直接对照。
 
 **一键流程**
 
-1. 上半部分沿用 ShizukuPlusPOC：`cli64 → id (uid=0) → setenforce 0 → 执行 libshizuku.so 把 root 交给原版 Shizuku`
-2. **等待 binder 恢复**：Shizuku 从 system 切到 root 时 binder 会中断并自行恢复；应用延迟约 3 秒后轮询 `Shizuku.getUid()`，确认恢复为 `uid=0` 再继续（通道建立失败也会延迟重试）
-3. **跳过 rish / libchid.so**：交接后 rish 的 `REQUEST_BINDER` 容易 `Request timeout`，改为由 `libterm` 直接起独立 root shell，先执行 `id` 校验 `uid=0 / gid=0`，不是 root 就不加载；也不再传回 Shizuku / Shizuku+
-4. `ksud` 与 `kernelsu.ko` 释放到应用私有目录 `/data/data/af.shizuku.poc/files/`，`ksud` 设 `0755`；**不再复制到 `/data/local/tmp`**，用 `pm path af.shizuku.poc` 确认包名后直接执行私有目录里的路径
+1. **选路**：应用启动即用 `Whitelist.active()` 探测——包名命中白名单且至少一项 signature 权限已授予 → 走白名单直连（跳过 Shizuku 连接与授权检查，首页/终端显示「白名单直连」）；否则走原 Shizuku 链路
+2. 上半部分：`cli64 → id (uid=0) → setenforce 0 → 执行 libshizuku.so 把 root 交给原版 Shizuku`
+   - 白名单直连下 `cli64` 在应用进程内执行，通道 `uid=0`（`gid` 可能仍为 1000，授权校验只要求 `uid=0`）；`setenforce 0` / `libshizuku.so` 交接失败不阻断，直接进 LKM 加载
+   - Shizuku 模式下则**等待 binder 恢复**：Shizuku 从 system 切到 root 时 binder 会中断并自行恢复；应用延迟约 3 秒后轮询 `Shizuku.getUid()`，确认恢复为 `uid=0` 再继续
+3. **跳过 rish / libchid.so**：交接后 rish 的 `REQUEST_BINDER` 容易 `Request timeout`，改为 `libterm` 直接起独立 root shell（白名单模式下用 `local`/`root` 会话），先执行 `id` 校验身份，不是 root 就不加载；也不再传回 Shizuku / Shizuku+
+4. `ksud` 与 `kernelsu.ko` 释放到应用私有目录 `/data/data/com.hpplay.happycast/files/`，`ksud` 设 `0755`；**不再复制到 `/data/local/tmp`**，用 `pm path com.hpplay.happycast` 确认包名后直接执行私有目录里的路径
 5. **每次加载前复查**：`/proc/modules` 已有 `kernelsu` 则直接跳过 `insmod`；`pm path` 确认包名；`ksud` 缺 x 位则自动 `chmod 0755`、KO 须可读；再执行 `uname -r` 并在应用侧读取 KO 的 `vermagic=` 严格比对，不匹配绝不 `insmod`（防内核恐慌）
 6. 按内核版本分流：
 
@@ -380,7 +396,7 @@ setprop persist.sys.cmdservice.enable enable
 
    ```bash
    dmesg -c >/dev/null 2>&1
-   /data/data/af.shizuku.poc/files/ksud insmod /data/data/af.shizuku.poc/files/kernelsu.ko allow_shell=1
+   /data/data/com.hpplay.happycast/files/ksud insmod /data/data/com.hpplay.happycast/files/kernelsu.ko allow_shell=1
    echo "EXIT=$?"
    cat /proc/modules | grep -i kernelsu
    ```
@@ -389,7 +405,8 @@ setprop persist.sys.cmdservice.enable enable
 8. 手动导入的 KO 同样先校验 `vermagic`，与设备内核不一致时直接拒绝加载并提示原因
 
 > [!NOTE]
-> 前置条件：先在 Shizuku / Shizuku+ 中授权 `af.shizuku.poc`，设备上已安装 SukiSU / KernelSU 管理器；仓库检索需要联网（已声明 `INTERNET` 权限）。`kernelsu.ko` 与设备内核强绑定，错配 `insmod` 可能导致内核恐慌，因此应用在任何加载动作前都会校验 `uname -r` 与 KO 的 `vermagic`。会话与模块重启即失效，需重新一键执行。
+> 前置条件：EEBBK 固件白名单生效时无需 Shizuku 授权；其他设备需先在 Shizuku / Shizuku+ 中授权 `com.hpplay.happycast`。设备上需已安装 SukiSU / KernelSU 管理器；仓库检索需要联网（已声明 `INTERNET` 权限）。`kernelsu.ko` 与设备内核强绑定，错配 `insmod` 可能导致内核恐慌，因此应用在任何加载动作前都会校验 `uname -r` 与 KO 的 `vermagic`。会话与模块重启即失效，需重新一键执行。
+> 白名单模式下还会尝试用 `MANAGE_APP_OPS_MODES` 自开 `android:manage_external_storage`，用 `WRITE_MEDIA_STORAGE` / `MANAGE_EXTERNAL_STORAGE` 写 `/sdcard/Download/` 结果日志。
 
 **给其他内核适配**：把匹配内核版本的 `kernelsu.ko` 按 `kernelsu-<uname -r>.ko` 命名上传到本仓库 `kernelsu/` 目录（或作为 Release 资产），应用即可自动检索、下载并校验加载。
 
