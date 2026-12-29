@@ -52,7 +52,7 @@
         android:supportsRtl="false">
 
         <activity
-            android:name=".MainActivity"
+            android:name="af.shizuku.poc.MainActivity"
             android:exported="true"
             android:launchMode="singleTop"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode"
@@ -65,7 +65,7 @@
 
         <!-- Shizuku 的 binder 入口：authority 必须是 <包名>.shizuku -->
         <provider
-            android:name=".PocShizukuProvider"
+            android:name="af.shizuku.poc.PocShizukuProvider"
             android:authorities="com.hpplay.happycast.shizuku"
             android:exported="true"
             android:multiprocess="false" />
