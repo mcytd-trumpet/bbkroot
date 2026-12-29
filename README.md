@@ -403,6 +403,32 @@ cd 源码 && ./build.sh
 
 ---
 
+## PackageManager 签名白名单后门（EEBBK 固件）
+
+EEBBK 学习机固件（Android 13 / API 33）的 `services.jar` 中，`BPackageService.isWhiteThirdApp(pkg)` **只比较包名字符串**，完全不校验证书签名：
+
+```java
+public static boolean isWhiteThirdApp(String pkg) {
+    return "com.hpplay.happycast".equals(pkg) || "com.tencent.wemeet.app".equals(pkg);
+}
+```
+
+该判定被接入 6 个签名/权限检查点（`verifySignatures` 2 处、`grantSignaturePermission` 2 处、`restorePermissionState`、`preparePackageLI`、`reconcilePackagesLocked`），因此**任意自签名 APK** 只要包名为上述两者之一，就会在 `grantSignaturePermission` 中被判为 `allowed`，获得 signature 级权限：
+
+| 已验证能力 | 边界（拿不到） |
+| :--- | :--- |
+| 静默安装 / 卸载任意 APK（`INSTALL_PACKAGES`、`DELETE_PACKAGES`） | ❌ 进程 UID 仍是普通应用（10xxx），不是 `uid=0`，也不能加入 `android.uid.system` |
+| 读写 `Settings.Global / Secure`（`WRITE_SECURE_SETTINGS`） | ❌ SELinux 域仍是 `untrusted_app`，不能访问 only-system 接口与文件 |
+| 读取特权电话状态（`READ_PRIVILEGED_PHONE_STATE`） | ❌ 不能替代系统签名，也不能修改系统分区 |
+| 权限在重启后保持（`restorePermissionState` 同样放行） | ❌ 包名白名单 + `sharedUserId="android.uid.system"` 会被 lineage 校验拒绝 |
+
+完整代码还原、实测数据与修复建议见 [docs/EEBBK-PackageManager-签名白名单后门实测报告.md](docs/EEBBK-PackageManager-签名白名单后门实测报告.md)。
+
+> [!WARNING]
+> 这是固件侧的代码级后门，不是设计内能力；能拿到的是 signature 权限而非 root，且任何本地 APK 都可利用，用完建议向厂商反馈或刷回修复版固件。
+
+---
+
 ## 速查表
 
 按出现顺序整理。属性值在画面里被键盘挡住一部分，已按可见片段还原。
