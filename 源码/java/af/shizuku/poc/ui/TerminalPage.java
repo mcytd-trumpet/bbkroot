@@ -355,7 +355,7 @@ public class TerminalPage extends Page {
 
         // 白名单包名（com.hpplay.happycast）拿到 signature 权限后，应用进程直接执行 cli64
         // 连 cmd_skt，不需要 Shizuku 授权；未命中白名单的设备仍走下面的原 Shizuku 链路。
-        if (Whitelist.active(act)) {
+        if (Whitelist.direct(act)) {
             openRemote();
             return;
         }
@@ -454,7 +454,7 @@ public class TerminalPage extends Page {
             for (String s : msg.split("\n")) {
                 if (!s.trim().isEmpty()) appendLine(s.trim(), Session.KIND_ERR);
             }
-            if (Whitelist.active(act)) {
+            if (Whitelist.direct(act)) {
                 appendLine("白名单直连启动失败：" + msg, Session.KIND_ERR);
                 failWith(msg);
                 return;
@@ -467,7 +467,7 @@ public class TerminalPage extends Page {
         }
         started = true;
         bootAt = SystemClock.uptimeMillis();
-        if (mode == MODE_CLI && Whitelist.active(act)) {
+        if (mode == MODE_CLI && Whitelist.direct(act)) {
             // 白名单直连：cli64 由应用进程直接 fork，命令由 cmd_skt 服务端以 uid=0 执行
             appendLine("$ ./libcli64.so  ·  白名单直连（应用进程执行，无需 Shizuku 授权）",
                     Session.KIND_ECHO);
@@ -598,14 +598,14 @@ public class TerminalPage extends Page {
                         if (!s.trim().isEmpty()) appendLine(s.trim(), Session.KIND_ERR);
                     }
                 }
-                if (Whitelist.active(act) && reason != null && reason.contains("Permission denied")) {
+                if (Whitelist.direct(act) && reason != null && reason.contains("Permission denied")) {
                     appendLine("注意：这不是存储权限问题（存储已单独校验）。"
                             + "EACCES 出现在创建/连接 cmd_skt 上，通常是 SELinux 拒绝 untrusted_app 连 cmd_skt，"
                             + "或 cmd_skt 尚未就绪。", Session.KIND_DIM);
                     appendLine("→ 可在工程模式 shell 执行 dmesg | grep -i avc 查看拒绝记录；"
                             + "并确认 persist.sys.cmdservice.enable=enable 后重启重走两行。", Session.KIND_DIM);
                 }
-                if (Whitelist.active(act) && reason != null
+                if (Whitelist.direct(act) && reason != null
                         && (reason.contains("立即退出") || reason.contains("启动失败")
                         || reason.contains("落位失败"))) {
                     appendLine("cmd_skt 每次开机只可用一次：若工程模式未启用、或连接已被系统掐断，"
@@ -683,7 +683,7 @@ public class TerminalPage extends Page {
         Flow.step = Flow.STEP_ROOT;
 
         String gid = Shell.gidOf(line);
-        if (Whitelist.active(act)) {
+        if (Whitelist.direct(act)) {
             appendLine("✓ 已确认 uid=0" + (gid.isEmpty() ? "" : " · " + gid)
                     + "（白名单直连 cmd_skt；gid 保持 1000，insmod 只需 uid=0）", Session.KIND_OK);
             appendLine("→ 1. setenforce 0：不关 SELinux，pm path / ls /data/app 会被拦成空输出",
@@ -836,7 +836,7 @@ public class TerminalPage extends Page {
                                     });
                                 }
                             },
-                            Whitelist.active(act) ? 6000 : 12000);
+                            Whitelist.direct(act) ? 6000 : 12000);
                 } catch (Throwable e) {
                     h.post(new Runnable() {
                         @Override
@@ -857,7 +857,7 @@ public class TerminalPage extends Page {
 
     private void afterHandoff(boolean ok) {
         handingOff = false;
-        if (Whitelist.active(act)) {
+        if (Whitelist.direct(act)) {
             // 白名单模式不依赖 Shizuku 授权：交接成功只是把 root 也给了 Shizuku；
             // 失败（未装/未运行）不阻断，直接用 cmd_skt 的 uid=0 通道进入加载。
             if (ok) {

@@ -39,7 +39,7 @@ public final class Channel {
 
     public static boolean connect(Context c) {
         // 白名单直连：应用进程直接跑 cli64 连 cmd_skt，不依赖 Shizuku 授权 / libterm。
-        if (Whitelist.active(c)) {
+        if (Whitelist.direct(c)) {
             term = false;
             return CliChannel.get().connect(c);
         }

@@ -2,6 +2,7 @@ package af.shizuku.poc.core;
 
 import android.app.AppOpsManager;
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Environment;
@@ -42,6 +43,13 @@ public final class Whitelist {
             PERM_INSTALL, PERM_DELETE, PERM_WRITE_SECURE, PERM_PRIV_PHONE
     };
 
+    /** 通道选择：自动（白名单生效则优先直连）、强制白名单直连、强制 Shizuku 授权。 */
+    public static final int CHANNEL_AUTO = 0;
+    public static final int CHANNEL_DIRECT = 1;
+    public static final int CHANNEL_SHIZUKU = 2;
+    private static final String PREFS = "bbk_root";
+    private static final String KEY_CHANNEL = "channel";
+
     /** 测试注入：true 强制视为白名单生效，false 强制不生效，null 走真实检测。 */
     public static volatile Boolean forced;
 
@@ -62,6 +70,44 @@ public final class Whitelist {
         } catch (Throwable e) {
             return false;
         }
+    }
+
+    /** 当前选择；默认自动（白名单生效时优先直连，否则回退 Shizuku）。 */
+    public static int channel(Context c) {
+        if (c == null) return CHANNEL_AUTO;
+        try {
+            SharedPreferences sp = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+            int v = sp.getInt(KEY_CHANNEL, CHANNEL_AUTO);
+            return (v == CHANNEL_DIRECT || v == CHANNEL_SHIZUKU) ? v : CHANNEL_AUTO;
+        } catch (Throwable e) {
+            return CHANNEL_AUTO;
+        }
+    }
+
+    public static void setChannel(Context c, int ch) {
+        if (c == null) return;
+        try {
+            c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                    .edit().putInt(KEY_CHANNEL, ch).commit();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    public static String channelLabel(Context c) {
+        int ch = channel(c);
+        return ch == CHANNEL_DIRECT ? "白名单直连"
+                : (ch == CHANNEL_SHIZUKU ? "Shizuku 授权" : "自动");
+    }
+
+    /**
+     * 本次是否实际走白名单直连：
+     * 用户没有强制选 Shizuku，且白名单后门确实生效。
+     * 选了「白名单直连」但固件不支持时自动回退到 Shizuku。
+     */
+    public static boolean direct(Context c) {
+        if (c == null) return false;
+        if (channel(c) == CHANNEL_SHIZUKU) return false;
+        return active(c);
     }
 
     /**

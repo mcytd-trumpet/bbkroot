@@ -88,7 +88,7 @@ public class MainActivity extends Activity {
      * GRANT_RUNTIME_PERMISSIONS 执行 pm grant 自授权兜底。
      */
     private void ensureStoragePermission() {
-        if (!Whitelist.active(this) || Whitelist.hasStorage(this) || askedStorage) return;
+        if (!Whitelist.direct(this) || Whitelist.hasStorage(this) || askedStorage) return;
         askedStorage = true;
         requestStoragePermission();
         new Thread(new Runnable() {
@@ -113,7 +113,7 @@ public class MainActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        if (requestCode == REQ_STORAGE && Whitelist.active(this)) {
+        if (requestCode == REQ_STORAGE && Whitelist.direct(this)) {
             Whitelist.ensureStorage(this);
         }
     }

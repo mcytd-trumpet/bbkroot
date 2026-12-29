@@ -339,18 +339,19 @@ cat /proc/modules | grep -i kernelsu
 
 仓库 `源码/` 是一键化 Android 应用源码，成品 APK 发布在 [Releases](https://github.com/mcytd-trumpet/bbkroot/releases)。它把「上半部分（工程模式 / `cmd_skt` 临时 root）」与「下半部分（KernelSU LKM + Sukisu 授权）」串成**点一次按钮即可完成**的链路。
 
-**v4.0 起支持双通道**，运行时自动探测，两套都保留（v4.1/4.2 修复白名单模式实测出的存储、权限申请与执行路径问题）：
+**v4.0 起支持双通道**，两套都保留，首页「执行通道」可手动切换（`自动` / `白名单直连` / `Shizuku 授权`，选择会记住）：
 
 | 模式 | 触发条件 | 连接方式 |
 | :--- | :--- | :--- |
-| **白名单直连**（默认优先） | 包名命中固件白名单（本应用包名即 `com.hpplay.happycast`）且 signature 权限已授予 | 应用进程直接执行私有目录里的 `cli64` 连 `cmd_skt`，**不需要 Shizuku 授权** |
-| **Shizuku 回退** | 非 EEBBK 固件 / 白名单未生效 | 沿用 v3.x 的 Shizuku `newProcess` 链路（需在 Shizuku / Shizuku+ 中授权本应用） |
+| **自动**（默认） | 白名单生效则优先白名单直连；否则回退 Shizuku | — |
+| **白名单直连** | 手动选择且包名命中固件白名单（本应用包名即 `com.hpplay.happycast`）、signature 权限已授予 | 应用进程直接执行 `nativeLibraryDir/libcli64.so` 连 `cmd_skt`，**不需要 Shizuku 授权**；固件不支持时仍自动回退 Shizuku |
+| **Shizuku 授权** | 手动选择（即使固件白名单生效也强制走 Shizuku） | 沿用 v3.x 的 Shizuku `newProcess` 链路（需在 Shizuku / Shizuku+ 中授权本应用） |
 
 | 项 | 值 |
 | :--- | :--- |
 | 应用名 | BBK 一键 Root |
 | 包名 | `com.hpplay.happycast`（v4.0 起；利用 EEBBK 固件 `BPackageService.isWhiteThirdApp` 白名单后门，见下节） |
-| 版本 | 4.2（versionCode 23） |
+| 版本 | 4.3（versionCode 24） |
 | ABI / 最低系统 | arm64-v8a / Android 8.0（minSdk 26，targetSdk 34） |
 | 内置资源 | `assets/kernelsu.ko`（vermagic `4.14.193`）、`assets/ksud`、`res/raw/demo.mp4`（480P 实机演示，187 KB）、`assets/rish*`、`libcli64.so`、`libchid.so`、`libterm.so` |
 | 签名 | 固定测试 keystore（仅供测试，非发布签名） |

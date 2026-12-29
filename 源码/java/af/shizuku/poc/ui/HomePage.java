@@ -61,6 +61,9 @@ public class HomePage extends Page {
         col.addView(Ui.gap(act, 15));
         col.addView(groupLabel("运行模式"));
         col.addView(segmented());
+        col.addView(Ui.gap(act, 12));
+        col.addView(groupLabel("执行通道（两套并存，可手动切换）"));
+        col.addView(channelSegment());
         col.addView(Ui.gap(act, 10));
         col.addView(scenarios());
         col.addView(Ui.gap(act, 16));
@@ -222,7 +225,7 @@ public class HomePage extends Page {
         dlp.bottomMargin = Ui.dp(act, 10);
         card.addView(div, dlp);
 
-        boolean wl = Whitelist.active(act);
+        boolean wl = Whitelist.direct(act);
         LinearLayout r2 = Ui.row(act);
         r2.addView(Ui.dot(act, Flow.demo ? Ui.WARN : ((wl || authorized) ? Ui.OK : Ui.ERROR)));
         TextView b = Ui.text(act, wl ? "白名单通道" : "Shizuku 通道", 12f, Ui.TEXT, true);
@@ -335,6 +338,34 @@ public class HomePage extends Page {
             d.setColor(color);
             v.setBackground(d);
         }
+    }
+
+    private View channelSegment() {
+        LinearLayout seg = Ui.row(act);
+        seg.setBackground(Ui.roundStroke(act, 0xFF1B171B, 14, 0x1FFFFFFF, 1));
+        seg.setPadding(Ui.dp(act, 3), Ui.dp(act, 3), Ui.dp(act, 3), Ui.dp(act, 3));
+
+        int cur = Whitelist.channel(act);
+        String[] labels = {"自动", "白名单直连", "Shizuku"};
+        final int[] values = {Whitelist.CHANNEL_AUTO, Whitelist.CHANNEL_DIRECT, Whitelist.CHANNEL_SHIZUKU};
+        for (int i = 0; i < labels.length; i++) {
+            final int v = values[i];
+            final boolean on = cur == v;
+            TextView t = Ui.text(act, labels[i], 11.5f, on ? Ui.ON_PRIMARY : Ui.TEXT_2, on);
+            t.setGravity(Gravity.CENTER);
+            t.setLayoutParams(new LinearLayout.LayoutParams(0, Ui.dp(act, 36), 1f));
+            t.setBackground(on ? Ui.round(act, Ui.PRIMARY, 11) : null);
+            t.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View view) {
+                    if (Flow.demo) Flow.demo = false;
+                    Whitelist.setChannel(act, v);
+                    refresh();
+                }
+            });
+            seg.addView(t);
+        }
+        return seg;
     }
 
     private View segmented() {

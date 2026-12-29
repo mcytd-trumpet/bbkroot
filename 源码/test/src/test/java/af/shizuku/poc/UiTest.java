@@ -134,6 +134,9 @@ public class UiTest {
         assertTrue(hasText("开始提权"));
         assertTrue(hasText("执行链路"));
         assertTrue(hasText("运行模式"));
+        assertTrue(hasText("执行通道（两套并存，可手动切换）"));
+        assertTrue(hasText("白名单直连"));
+        assertTrue(hasText("Shizuku"));
         // 8 个步骤标题全部渲染
         assertTrue(hasText("启动 cli64，接管 cmd_skt"));
         assertTrue(hasText("拉起 SukiSU 管理器，授权 Sukisu"));

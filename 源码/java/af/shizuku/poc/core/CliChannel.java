@@ -103,7 +103,7 @@ public final class CliChannel {
         connecting = true;
         error = "";
         try {
-            if (Whitelist.active(c)) {
+            if (Whitelist.direct(c)) {
                 // 白名单包名 + signature 权限已授予：应用进程直接执行 cli64 连 cmd_skt，
                 // 不需要 Shizuku 授权，也不借它的 1000 身份。
                 String cli = ShizukuBridge.ensureLocalCli(c);

@@ -256,7 +256,7 @@ public class LkmPage extends Page {
                 // Shizuku 原版从 system 切到 root 时 binder 会中断，随后自行恢复；
                 // 延迟几秒再轮询 uid=0，稳定后才建立 root shell 并加载内核。
                 // 白名单直连模式不依赖 Shizuku，直接跳过这一等待。
-                if (Whitelist.active(act)) {
+                if (Whitelist.direct(act)) {
                     lineAsync("· 白名单直连模式：跳过 Shizuku binder 等待，直接用 cmd_skt 的 uid=0 通道",
                             Session.KIND_DIM);
                 } else if (!waitForRootBinder()) {
@@ -298,7 +298,7 @@ public class LkmPage extends Page {
                 Channel.Result ir = Channel.exec(LkmRunner.idCommand(), 8000);
                 dumpAsync(ir.out, Session.KIND_OK);
                 boolean strict = LkmRunner.isRootShell(ir.out);
-                boolean relaxed = Whitelist.active(act) && LkmRunner.isRootUid(ir.out);
+                boolean relaxed = Whitelist.direct(act) && LkmRunner.isRootUid(ir.out);
                 if (!ir.alive || (!strict && !relaxed)) {
                     fail("当前 shell 不是 uid=0 的 root，已阻止加载（"
                             + (ir.out == null ? "无输出" : ir.out.trim()) + "）", false);

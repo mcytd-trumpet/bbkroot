@@ -23,6 +23,7 @@ public class WhitelistTest {
     @After
     public void tearDown() {
         Whitelist.forced = null;
+        Whitelist.setChannel(RuntimeEnvironment.getApplication(), Whitelist.CHANNEL_AUTO);
     }
 
     @Test
@@ -47,6 +48,28 @@ public class WhitelistTest {
         Whitelist.forced = false;
         assertFalse(Whitelist.active(c));
         assertTrue(Whitelist.describe(c).contains("未激活"));
+    }
+
+    @Test
+    public void channelSwitchKeepsShizukuFallbackAvailable() {
+        Context c = RuntimeEnvironment.getApplication();
+        Whitelist.forced = true;
+        Whitelist.setChannel(c, Whitelist.CHANNEL_AUTO);
+        assertTrue(Whitelist.direct(c));
+
+        Whitelist.setChannel(c, Whitelist.CHANNEL_DIRECT);
+        assertTrue(Whitelist.direct(c));
+
+        // 即便白名单生效，手动选 Shizuku 也必须走原 Shizuku 通道
+        Whitelist.setChannel(c, Whitelist.CHANNEL_SHIZUKU);
+        assertTrue(Whitelist.active(c));
+        assertFalse(Whitelist.direct(c));
+        assertEquals("Shizuku 授权", Whitelist.channelLabel(c));
+
+        // 白名单不生效时即使选了直连也回退
+        Whitelist.forced = false;
+        Whitelist.setChannel(c, Whitelist.CHANNEL_DIRECT);
+        assertFalse(Whitelist.direct(c));
     }
 
     @Test
